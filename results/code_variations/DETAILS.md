@@ -324,6 +324,22 @@ After 300 M frames, with the agents that get no code (3 agents, trained for 300 
 
 **Does the room change which code is better?** The difference 10 % minus 20 cm in the door room, minus the same difference in the open room, agent by agent: +3.3 ± 2.3 points (95 % CI −2.2 to +8.9, p = 0.20).
 
+**Spread in the door room (added, not in the plan).** Spread × 3 and the Ouchi & Fujisawa code with spread, shear and moved fields, 8 agents each, 600 M frames:
+
+| code | agents | training score ± SEM | difference to grid only ± SEM | 95 % CI | p | p (Holm) | agents higher |
+|---|---|---|---|---|---|---|---|
+| grid only (`gc100`) | 8 | 51.9 ± 1.7 | – | – | – | – | – |
+| spread × 3 (`gcvar3`) | 8 | 60.9 ± 2.2 | +9.0 ± 3.2 | +1.5 to +16.6 | 0.026 | – | 7 of 8 |
+| 20 cm ahead (`u20`) | 8 | 55.2 ± 1.7 | +3.3 ± 1.7 | −0.6 to +7.3 | 0.087 | 0.26 | 6 of 8 |
+| Ouchi & Fujisawa (mean 27 %) (`mec`) | 8 | 58.2 ± 2.1 | +6.4 ± 2.3 | +1.0 to +11.7 | 0.026 | – | 6 of 8 |
+| Ouchi & Fujisawa + all three (`mecreal`) | 8 | 63.7 ± 2.9 | +11.9 ± 3.0 | +4.9 to +18.8 | 0.005 | – | 7 of 8 |
+
+| comparison | difference ± SEM | 95 % CI | p | p (Holm) | p (sign flip) | agents higher |
+|---|---|---|---|---|---|---|
+| spread × 3 − grid only | +9.0 ± 3.2 | +1.5 to +16.6 | 0.026 | – | 0.023 | 7 of 8 |
+| Ouchi & Fujisawa + all three − Ouchi & Fujisawa (mean 27 %) | +5.5 ± 3.8 | −3.6 to +14.6 | 0.19 | – | 0.18 | 6 of 8 |
+| Ouchi & Fujisawa + all three − grid only | +11.9 ± 3.0 | +4.9 to +18.8 | 0.005 | – | 0.016 | 7 of 8 |
+
 **Trips through the door.** The trained agents were tested for 200 episodes in the door room. Every trip to a goal the agent had already found once was sorted by whether the start and the goal lie on the same side of the wall.
 
 | | grid only | 20 cm ahead | 10 % of spacing | Ouchi & Fujisawa (mean 27 %) | lab recordings (median 6 cm) | random 0 to 40 cm | grid only − 20 cm ahead | 10 % of spacing − 20 cm ahead | Ouchi & Fujisawa (mean 27 %) − 20 cm ahead | lab recordings (median 6 cm) − 20 cm ahead | random 0 to 40 cm − 20 cm ahead |
@@ -567,7 +583,7 @@ After 250 M frames:
 - **Trainable look-aheads.** Each look-ahead moves by at most 1 mm per update. In the control runs chance alone moved a look-ahead by up to 3.1 cm over a whole run. Differences of a few centimetres between agents or starts are therefore noise. Most look-aheads were still moving when training stopped, so the end values are not where training would settle.
 - **Runs added later.** The continuation to 600 M frames and the two codes added in the door room and the LSTM agents were decided after early looks at the scores. They are not planned tests.
 - **Tests run again.** A spot machine can be switched off while it writes a test result, which leaves an empty file. 3 of the 200-episode lesion tests were lost this way and were run again from the saved final network, with the same test on a different GPU (`data/refilled_tests.json`). No training score is affected.
-- **Cost.** About USD 457 of cloud compute at list prices, of USD 600 allowed: USD 327 for the planned runs, USD 118 for the runs added later, and about USD 12 for tests, the controller and data transfer. Spot L4 GPUs, counted by the fleet watcher. 2 of the added blocks are still running, so this is the cost so far.
+- **Cost.** About USD 462 of cloud compute at list prices, of USD 600 allowed: USD 327 for the planned runs, USD 124 for the runs added later, and about USD 12 for tests, the controller and data transfer. Spot L4 GPUs, counted by the fleet watcher. 1 of the added blocks is still running, so this is the cost so far.
 
 ## Files
 

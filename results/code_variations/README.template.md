@@ -2,7 +2,7 @@
 
 **The big question.** At the meeting on 22 November we listed seven follow-ups. Six of them change something about the spatial code the agent receives. One is a check of what the network is fed. Does any change make the code better to navigate with?
 
-**Short answer.** Spread helps most. When every cell has its own spacing and orientation (follow-up 4), the agent scores {{sc('open', 600, 'gc100', 0)}} points with no spread, {{sc('open', 600, 'gcvar', 0)}} with the spread of a recorded module and {{sc('open', 600, 'gcvar3', 0)}} with three times as much, after 600 million frames. At the planned check after 300 million the recorded spread added {{n(c('open', 300, 'gcvar - gc100')['diff'])}} points, about as much as predictive cells. No curve has levelled off, so spread may only get the agent there sooner.
+**Short answer.** Spread helps most. When every cell has its own spacing and orientation (follow-up 4), the agent scores {{sc('open', 600, 'gc100', 0)}} points with no spread, {{sc('open', 600, 'gcvar', 0)}} with the spread of a recorded module and {{sc('open', 600, 'gcvar3', 0)}} with three times as much, after 600 million frames. At the planned check after 300 million the recorded spread added {{n(c('open', 300, 'gcvar - gc100')['diff'])}} points, about as much as predictive cells. No curve has levelled off, so spread may only get the agent there sooner. In the door room three times the spread adds {{n(c('door', 600, 'gcvar3 - gc100')['diff'])}} points, far less than in the open room. In the LSTM agents the gain is not clear ({{d(c('lstm', 500, 'gcvar3 - gc100'))}}).
 
 How far the predictive cells look ahead matters less. About 20 cm straight ahead gives {{n(min(score('open', 600, x) for x in ['u20', 'prop27', 'rand', 'mec']), 0)}} to {{n(max(score('open', 600, x) for x in ['u20', 'prop27', 'rand', 'mec']), 0)}} points however the look-aheads are distributed. Under 10 cm gives {{n(min(score('open', 600, x) for x in ['prop10', 'gard']), 0)}} to {{n(max(score('open', 600, x) for x in ['prop10', 'gard']), 0)}}. The 10 % shift did not beat 20 cm in either room. Shear and moved fields made no clear difference. Look-aheads that are trained with the agent move forward on their own. The most realistic code we built (Ouchi & Fujisawa look-aheads with the recorded spread, shear and moved fields) scores {{sc('open', 600, 'mecreal', 0)}} points, against {{sc('open', 600, 'u20', 0)}} for the 20 cm code used so far.
 
@@ -134,6 +134,10 @@ So of the two sets of recorded look-aheads, the long ones of Ouchi & Fujisawa ar
 <!--END-->
 <!--IF not has('lstm', 500, 'gcvar3', 'mecreal')-->
 - **LSTM agents.** *Still running. The numbers will be added here.*
+<!--END-->
+
+<!--IF has('door', 600, 'gcvar3', 'mecreal') and has('lstm', 500, 'gcvar3', 'mecreal')-->
+So spread helps far less in the door room than in the open room ({{d(c('open', 600, 'gcvar3 - gc100'))}} there), and in the LSTM agents its gain is not clear.
 <!--END-->
 
 ## 5. Does deforming the grid matter?

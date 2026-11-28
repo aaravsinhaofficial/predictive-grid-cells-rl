@@ -275,6 +275,8 @@ Descriptive:
 | Ouchi & Fujisawa (mean 27 %) (`mec`) | 8 | 58.2 ± 2.1 | +3.0 ± 2.1 (p 0.19, 6/8) | +6.4 ± 2.3 (p 0.026, 6/8) |
 | lab recordings (median 6 cm) (`gard`) | 8 | 51.3 ± 3.0 | −3.8 ± 2.9 (p 0.23, 4/8) | −0.5 ± 3.7 (p 0.89, 5/8) |
 | random 0 to 40 cm (`rand`) | 8 | 57.4 ± 1.0 | +2.2 ± 2.1 (p 0.33, 5/8) | +5.5 ± 1.8 (p 0.018, 8/8) |
+| spread × 3 (`gcvar3`) | 8 | 60.9 ± 2.2 | +5.7 ± 2.7 (p 0.072, 6/8) | +9.0 ± 3.2 (p 0.026, 7/8) |
+| Ouchi & Fujisawa + all three (`mecreal`) | 8 | 63.7 ± 2.9 | +8.6 ± 3.0 (p 0.026, 7/8) | +11.9 ± 3.0 (p 0.005, 7/8) |
 
 Named comparisons:
 
@@ -290,6 +292,9 @@ Descriptive:
 |---|---|---|---|---|---|---|---|---|
 | rand - u20 | 57.4 | 55.2 | +2.2 ± 2.1 | −2.7 to +7.1 | 0.33 | – | 0.30 | 5/8 |
 | gard - u20 | 51.3 | 55.2 | −3.8 ± 2.9 | −10.8 to +3.1 | 0.23 | – | 0.30 | 4/8 |
+| gcvar3 - gc100 | 60.9 | 51.9 | +9.0 ± 3.2 | +1.5 to +16.6 | 0.026 | – | 0.023 | 7/8 |
+| mecreal - mec | 63.7 | 58.2 | +5.5 ± 3.8 | −3.6 to +14.6 | 0.19 | – | 0.18 | 6/8 |
+| mecreal - gc100 | 63.7 | 51.9 | +11.9 ± 3.0 | +4.9 to +18.8 | 0.005 | – | 0.016 | 7/8 |
 
 (prop10 - u20) door - open: +3.3 ± 2.3 (95 % CI −2.2 to +8.9, p 0.20, 5/8 seeds).
 
@@ -315,6 +320,8 @@ Cost of switching inputs off at test time (points lost, mean ± SEM over agents)
 | Ouchi & Fujisawa (mean 27 %) (`mec`) | 8 | 57.5 ± 2.8 | +3.4 ± 3.1 (p 0.31, 5/8) | +7.5 ± 2.9 (p 0.037, 7/8) |
 | lab recordings (median 6 cm) (`gard`) | 8 | 51.5 ± 3.0 | −2.6 ± 2.6 (p 0.36, 4/8) | +1.5 ± 3.8 (p 0.70, 6/8) |
 | random 0 to 40 cm (`rand`) | 8 | 57.7 ± 1.5 | +3.7 ± 3.1 (p 0.28, 5/8) | +7.8 ± 2.3 (p 0.012, 8/8) |
+| spread × 3 (`gcvar3`) | 8 | 58.0 ± 2.4 | +4.0 ± 3.2 (p 0.25, 6/8) | +8.1 ± 3.4 (p 0.049, 6/8) |
+| Ouchi & Fujisawa + all three (`mecreal`) | 8 | 64.1 ± 3.0 | +10.1 ± 3.5 (p 0.023, 6/8) | +14.2 ± 2.1 (p < 0.001, 8/8) |
 
 Cost of switching inputs off at test time (points lost, mean ± SEM over agents). "predictive cells, beyond random" = score with 169 random grid cells off minus score with the predictive cells off.
 
@@ -326,6 +333,8 @@ Cost of switching inputs off at test time (points lost, mean ± SEM over agents)
 | Ouchi & Fujisawa (mean 27 %) (`mec`) | +10.4 ± 1.8 | +23.5 ± 1.4 | +54.6 ± 2.9 | +20.1 ± 2.0 |
 | lab recordings (median 6 cm) (`gard`) | +8.0 ± 2.6 | +6.1 ± 1.1 | +48.9 ± 2.8 | +16.9 ± 1.7 |
 | random 0 to 40 cm (`rand`) | +6.7 ± 2.7 | +18.9 ± 2.1 | +53.4 ± 1.5 | +18.7 ± 1.3 |
+| spread × 3 (`gcvar3`) | – | – | +55.5 ± 2.3 | +19.9 ± 2.1 |
+| Ouchi & Fujisawa + all three (`mecreal`) | +16.5 ± 2.9 | +28.6 ± 1.6 | +59.9 ± 3.1 | +24.6 ± 2.3 |
 
 ## LSTM agents on the room mixture, 250 M frames (training score over the last 50 M frames)
 

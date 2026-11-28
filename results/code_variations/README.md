@@ -2,7 +2,7 @@
 
 **The big question.** At the meeting on 22 November we listed seven follow-ups. Six of them change something about the spatial code the agent receives. One is a check of what the network is fed. Does any change make the code better to navigate with?
 
-**Short answer.** Spread helps most. When every cell has its own spacing and orientation (follow-up 4), the agent scores 35 points with no spread, 54 with the spread of a recorded module and 78 with three times as much, after 600 million frames. At the planned check after 300 million the recorded spread added 3.3 points, about as much as predictive cells. No curve has levelled off, so spread may only get the agent there sooner.
+**Short answer.** Spread helps most. When every cell has its own spacing and orientation (follow-up 4), the agent scores 35 points with no spread, 54 with the spread of a recorded module and 78 with three times as much, after 600 million frames. At the planned check after 300 million the recorded spread added 3.3 points, about as much as predictive cells. No curve has levelled off, so spread may only get the agent there sooner. In the door room three times the spread adds 9.0 points, far less than in the open room. In the LSTM agents the gain is not clear (+4.8 ± 2.7).
 
 How far the predictive cells look ahead matters less. About 20 cm straight ahead gives 43 to 44 points however the look-aheads are distributed. Under 10 cm gives 36 to 38. The 10 % shift did not beat 20 cm in either room. Shear and moved fields made no clear difference. Look-aheads that are trained with the agent move forward on their own. The most realistic code we built (Ouchi & Fujisawa look-aheads with the recorded spread, shear and moved fields) scores 69 points, against 43 for the 20 cm code used so far.
 
@@ -62,7 +62,7 @@ Neither difference is clear once the planned comparisons are counted (p = 0.11 a
 
 ![door room](figures/door_shifts.png)
 
-*Figure 4. The same in the door room.*
+*Figure 4. The same in the door room. The two codes on the right were added later (section 4).*
 
 ## 2. What enters the policy LSTM?
 
@@ -123,8 +123,10 @@ All eight differences hold in 8 of 8 agents. For comparison, predictive cells ad
 
 **Door room and LSTM agents (added later, not planned).** Two of these codes were trained there as well: spread × 3, and Ouchi & Fujisawa with all three.
 
-- **Door room.** *Still running. The numbers will be added here.*
+- **Door room, 600 million frames.** Spread × 3 scores 60.9 points against 51.9 without spread (+9.0 ± 3.2, ahead in 7 of 8 agents, a clear gain). Ouchi & Fujisawa with all three scores 63.7 against 58.2 without (+5.5 ± 3.8, ahead in 6 of 8, not clear).
 - **LSTM agents, 500 million frames.** Spread × 3 scores 32.4 points against 27.5 without spread (+4.8 ± 2.7, ahead in 6 of 8 agents, not clear). Ouchi & Fujisawa with all three scores 26.1 against 31.1 without (−5.0 ± 2.8, ahead in 3 of 8, not clear).
+
+So spread helps far less in the door room than in the open room (+43.6 ± 3.4 there), and in the LSTM agents its gain is not clear.
 
 ## 5. Does deforming the grid matter?
 
