@@ -241,11 +241,11 @@ Per module (spacing 40, 57, 81 and 115 cm):
 
 {{t_tg_modules()}}
 
-The trained spread against its control, paired within seed. "Multiple of the control" is the mean of the per-agent ratios. Noise alone gives a trained run a ratio of up to about 1.15, so it counts as above the control from 1.2. "Spread beyond chance" is √(trained² − 1.3 × control²) per agent, from the mean of the four module SDs. The balance is its spacing part over its orientation part in units of field displacement: 1 if the two are equal, as chance gives, and 3.4 in a recorded module.
+The trained spread against its control, paired within seed. Every entry is a mean over the agents with its 95 % interval. "Multiple of the control" is the mean of the per-agent ratios. Noise alone gives a trained run a ratio of up to about 1.15, so the spread counts as above the control only if the ratio, with its interval, lies above 1.2. "Spread beyond chance" is √(trained² − 1.3 × control²) per agent, from the mean of the four module SDs, and 0 where that is negative. The balance is its spacing part over its orientation part in units of field displacement: 1 if the two are equal, as chance gives, and 3.4 in a recorded module.
 
 {{t_tg_spread()}}
 
-Three times the steps, three times the spread? Large steps over small steps, per agent, mean ± SEM:
+Three times the steps, three times the spread? Large steps over small steps, mean of the per-agent ratios with its 95 % interval:
 
 {{t_tg_steps3()}}
 
@@ -261,7 +261,7 @@ EDIT_TG_DETAILS
 
 ![cells](figures/trained_lattice_cells.png)
 
-*Every cell of the final networks, all 8 agents of an arm: change of spacing against change of orientation. Teal: trained. Grey: control. Left: small steps. Right: large steps.*
+*Every cell of the final networks, all {{lc_agents()}} agents of an arm: change of spacing against change of orientation. Teal: trained. Grey: control. Left: small steps. Right: large steps.*
 
 <!--END-->
 ### LSTM agents in the mix of changed rooms

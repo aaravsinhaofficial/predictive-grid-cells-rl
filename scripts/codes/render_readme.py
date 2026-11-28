@@ -425,45 +425,67 @@ def main():
     return '\n'.join(rows)
 
   def t_tg_spread(mark=None):
-    """Block tg: the trained spread against its control, one column per step size."""
+    """Block tg: the trained spread against its control, one column per step size. Every entry is a mean over the
+    agents with its 95 % interval; the number of agents is added where it is not that of the arm."""
     pr = tg_blk('spread', mark).get('pairs', {})
     arms = [a_ for a_ in ('lgrid', 'lgrid3') if a_ in pr]
     if not arms:
       return ''
-    gm = lambda g, nd=2: '–' if not g or g.get('sem') is None else f'{n(g["mean"], nd)} ± {n(g["sem"], nd)}'
-    gci = lambda g: '–' if not g or g.get('sem') is None else f'{n(g["mean"], 2)} ({tg_ci(g)})'
-    dci = lambda t: '–' if not t or t.get('ci95') is None else f'{sg(t["diff"], 2)} ({sg(t["diff"] - t["ci95"], 2)} to {sg(t["diff"] + t["ci95"], 2)})'
+
+    def cell(g, full, signed=False):
+      """g: a group mean (mean, sem, n) or a paired difference (diff, ci95, n)."""
+      if not g or (g.get('sem') is None and g.get('ci95') is None):
+        return '–'
+      if 'diff' in g:
+        txt = f'{sg(g["diff"], 2)} ({sg(g["diff"] - g["ci95"], 2)} to {sg(g["diff"] + g["ci95"], 2)})'
+      else:
+        txt = f'{n(g["mean"], 2)} ({tg_ci(g)})'
+      return txt if g['n'] == full else f'{txt}, {g["n"]} agents'
     rows = ['| | ' + ' | '.join('small steps' if a_ == 'lgrid' else 'large steps' for a_ in arms) + ' |',
             '|---|' + '---|' * len(arms)]
 
     def add(label, f):
-      rows.append(f'| {label} | ' + ' | '.join(f(pr[a_]) for a_ in arms) + ' |')
-    add('spacing SD, trained as a multiple of the control (95 % interval)', lambda d: gci(d['lat_s_sd_ratio']))
-    add('orientation SD, trained as a multiple of the control (95 % interval)', lambda d: gci(d['lat_o_sd_ratio']))
-    add('spread beyond chance, spacing (% of spacing) ± SEM', lambda d: gm(d['beyond_s']))
-    add('spread beyond chance, orientation (degrees) ± SEM', lambda d: gm(d['beyond_o']))
-    add('balance of the two, spacing over orientation ± SEM (agents counted)',
-        lambda d: f'{gm(d["excess_spacing_over_orientation"])} ({d["excess_spacing_over_orientation"]["n"]})')
+      rows.append(f'| {label} | ' + ' | '.join(cell(f(pr[a_]), pr[a_]['lat_s_sd']['n']) for a_ in arms) + ' |')
+    add('spacing SD, trained as a multiple of the control', lambda d: d['lat_s_sd_ratio'])
+    add('orientation SD, trained as a multiple of the control', lambda d: d['lat_o_sd_ratio'])
+    add('spread beyond chance, spacing (% of spacing)', lambda d: d['beyond_s'])
+    add('spread beyond chance, orientation (degrees)', lambda d: d['beyond_o'])
+    add('balance of the two, spacing over orientation', lambda d: d['excess_spacing_over_orientation'])
     if all('before' in pr[a_] for a_ in arms):
       back = pr[arms[0]]['before']['mark']
-      add(f'spread beyond chance at {back} M frames, spacing (%) ± SEM', lambda d: gm(d['before']['beyond_s']))
-      add(f'spread beyond chance at {back} M frames, orientation (degrees) ± SEM', lambda d: gm(d['before']['beyond_o']))
-      add('rise since then, spacing (%) (95 % interval)', lambda d: dci(d['rise_s']))
-      add('rise since then, orientation (degrees) (95 % interval)', lambda d: dci(d['rise_o']))
+      add(f'spread beyond chance at {back} M frames, spacing (%)', lambda d: d['before']['beyond_s'])
+      add(f'spread beyond chance at {back} M frames, orientation (degrees)', lambda d: d['before']['beyond_o'])
+      add('rise since then, spacing (%)', lambda d: d['rise_s'])
+      add('rise since then, orientation (degrees)', lambda d: d['rise_o'])
     return '\n'.join(rows)
 
   def t_tg_steps3(mark=None):
-    """Block tg: large steps over small steps, per agent (three times the steps, three times the spread?)."""
-    s3 = tg_blk('spread', mark).get('steps3', {})
+    """Block tg: large steps over small steps, per agent (three times the steps, three times the spread?). Mean of
+    the per-agent ratios with its 95 % interval; the number of agents is added where some had to be left out
+    (the part beyond chance of the small steps was zero)."""
+    blk_ = tg_blk('spread', mark)
+    s3 = blk_.get('steps3', {})
     if not s3.get('trained') or not s3.get('control'):
       return ''
-    gm = lambda g: '–' if not g or g.get('sem') is None else f'{n(g["mean"], 2)} ± {n(g["sem"], 2)}'
+    full = blk_['codes']['lgrid']['lat_s_sd']['n']
+
+    def gm(g):
+      if not g or g.get('sem') is None:
+        return '–' if not g or not g.get('n') else f'– ({g["n"]} agents)'
+      txt = f'{n(g["mean"], 2)} ({tg_ci(g)})'
+      return txt if g['n'] == full else f'{txt}, {g["n"]} agents'
     rows = ['| large steps over small steps | spacing SD | orientation SD |', '|---|---|---|',
             f'| control | {gm(s3["control"]["lat_s_sd"])} | {gm(s3["control"]["lat_o_sd"])} |',
             f'| trained | {gm(s3["trained"]["lat_s_sd"])} | {gm(s3["trained"]["lat_o_sd"])} |']
     if 'beyond_s' in s3['trained']:
       rows.append(f'| trained, the part beyond chance | {gm(s3["trained"]["beyond_s"])} | {gm(s3["trained"]["beyond_o"])} |')
     return '\n'.join(rows)
+
+  def lc_agents():
+    """Number of agents per arm whose final network is in the per-cell figure (the smallest over the arms)."""
+    lc = opt('learned_lattice_cells.json') or {}
+    counts = [sum(1 for v in lc.get('runs', {}).values() if v['code'] == c_) for c_ in TG_ARMS]
+    return min(counts) if counts else 0
 
   def t_tg_pairs(mark=None):
     """Block tg: every paired comparison (first minus second, within seed)."""
@@ -492,7 +514,8 @@ def main():
           rows.append(line(f'score: {TG_NAME[c_]} − {LAB.get(ref, ref)}', sc_['vs'][ref][c_]))
     return '\n'.join(rows)
   helpers.update(t_tg=t_tg, t_tg_modules=t_tg_modules, t_tg_pairs=t_tg_pairs, TG_NAME=TG_NAME,
-                 t_tg_module_means=t_tg_module_means, t_tg_spread=t_tg_spread, t_tg_steps3=t_tg_steps3)
+                 t_tg_module_means=t_tg_module_means, t_tg_spread=t_tg_spread, t_tg_steps3=t_tg_steps3,
+                 lc_agents=lc_agents)
 
   helpers.update(F=F, lab=lab, pv=pv, pm=pm, t_codes=t_codes, t_named=t_named, t_learned=t_learned, t_search=t_search,
                  t_learned_scores=t_learned_scores, t_lesions=t_lesions, t_groups=t_groups, t_free=t_free,

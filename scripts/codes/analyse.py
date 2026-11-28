@@ -835,7 +835,7 @@ def write_results_md(S, path):
                 stat_row(f'orientation beyond chance (degrees): {mark} M - {d["before"]["mark"]} M', d['rise_o'], 2), '']
       s3 = blk.get('steps3') or {}
       if s3.get('trained') and s3.get('control'):
-        g2 = lambda g: f'{f1(g["mean"], 2)} ± {f1(g["sem"], 2)}'
+        g2 = lambda g: f'{f1(g["mean"], 2)} ± {f1(g["sem"], 2)} (n {g["n"]})'
         L += ['Three times the steps, three times the spread? Large steps over small steps, per agent (mean ± SEM): '
               f'controls, spacing {g2(s3["control"]["lat_s_sd"])} and orientation {g2(s3["control"]["lat_o_sd"])}; '
               f'trained, spacing {g2(s3["trained"]["lat_s_sd"])} and orientation {g2(s3["trained"]["lat_o_sd"])}'
