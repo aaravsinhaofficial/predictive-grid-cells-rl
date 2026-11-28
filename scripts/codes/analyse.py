@@ -335,6 +335,18 @@ LAT_FIXED_SPREAD = dict(gc100=(0.0, 0.0), gcvar=(6.0, 1.0), gcvar3=(18.0, 3.0))
 # noise alone gives a trained run about this much more variance than the control (measured on frozen networks,
 # PLAN.md, "Added after the launch of block tg"). Spread "beyond chance" is computed against it.
 LAT_NOISE_VAR = 1.3
+LAT_RISE_M = 100      # "still rising": the part beyond the control at the mark against this many million frames earlier
+
+
+def beyond_chance(t_s, c_s, t_o, c_o):
+  """Spread of a trained run beyond its noise control, from the SDs of the two (spacing in %, orientation in
+  degrees; each the mean of the four module SDs): sqrt(trained^2 - 1.3 x control^2), 0 where that is negative.
+  Third value: the balance of the two, spacing (as a fraction) over orientation (radians); None unless both are
+  above zero. 1 = the same in both, as chance gives; a recorded module has 6 % and 1 degree, which is 3.4."""
+  es = t_s ** 2 - LAT_NOISE_VAR * c_s ** 2
+  eo = t_o ** 2 - LAT_NOISE_VAR * c_o ** 2
+  bal = float(np.sqrt(es) / (np.radians(np.sqrt(eo)) * 100.0)) if es > 0 and eo > 0 else None
+  return float(np.sqrt(max(es, 0.0))), float(np.sqrt(max(eo, 0.0))), bal
 
 
 def both(s_sd_percent, o_sd_deg):
@@ -347,7 +359,7 @@ def learned_lattice(runs, marks):
   """Trainable spacing and orientation (block tg): the spread within a module that each run has reached
   (SD of the spacing in % of the module spacing, SD of the orientation in degrees, mean over the four
   modules), the module means, and the scores against the noise control and the fixed codes."""
-  out, per = {}, {}
+  out, per, per_before = {}, {}, {}
   for r in runs.values():
     if r['learn'] != 3:
       continue
@@ -366,6 +378,11 @@ def learned_lattice(runs, marks):
         g = per.setdefault((r['env'], str(mark)), {}).setdefault(r['code'], {})
         for k, v in at.items():
           g.setdefault(k, {})[r['seed']] = v
+        earlier = a[a[:, 0] <= (mark - LAT_RISE_M) * M + 0.5 * M]      # the same LAT_RISE_M million frames earlier
+        if mark > LAT_RISE_M and len(earlier):
+          g = per_before.setdefault((r['env'], str(mark)), {}).setdefault(r['code'], {})
+          for k, v in zip(LAT_KEYS[:2], earlier[-1][1:3]):
+            g.setdefault(k, {})[r['seed']] = float(v)
     out[r['name']] = rec
   res = dict(runs=out, spread={}, scores={}, final_test={}, pairs=[list(p) for p in TRAINED_GRID],
              fixed_spread={c: dict(s=v[0], o=v[1], both=both(*v)) for c, v in LAT_FIXED_SPREAD.items()})
@@ -382,14 +399,36 @@ def learned_lattice(runs, marks):
         # module has 6 % and 1 degree, which is 3.4.
         ex, bs, bo = {}, {}, {}
         for s_ in seeds:
-          es = codes[tr]['lat_s_sd'][s_] ** 2 - LAT_NOISE_VAR * codes[ct]['lat_s_sd'][s_] ** 2
-          eo = codes[tr]['lat_o_sd'][s_] ** 2 - LAT_NOISE_VAR * codes[ct]['lat_o_sd'][s_] ** 2
-          bs[s_], bo[s_] = float(np.sqrt(max(es, 0.0))), float(np.sqrt(max(eo, 0.0)))
-          if es > 0 and eo > 0:
-            ex[s_] = float(np.sqrt(es) / (np.radians(np.sqrt(eo)) * 100.0))
+          bs[s_], bo[s_], bal = beyond_chance(codes[tr]['lat_s_sd'][s_], codes[ct]['lat_s_sd'][s_],
+                                              codes[tr]['lat_o_sd'][s_], codes[ct]['lat_o_sd'][s_])
+          if bal is not None:
+            ex[s_] = bal
         d['beyond_s'], d['beyond_o'] = group_mean(bs), group_mean(bo)
         d['excess_spacing_over_orientation'] = group_mean(ex)
+        # is the part beyond the control still rising? The same quantity LAT_RISE_M million frames earlier, and the
+        # change since then, paired within seed. (The raw spread of every arm rises for ever: noise grows as sqrt(t).)
+        eb = per_before.get((env, mark), {})
+        if tr in eb and ct in eb:
+          b0s, b0o = {}, {}
+          for s_ in seeds:
+            if all(s_ in eb[c_][k] for c_ in (tr, ct) for k in ('lat_s_sd', 'lat_o_sd')):
+              b0s[s_], b0o[s_], _ = beyond_chance(eb[tr]['lat_s_sd'][s_], eb[ct]['lat_s_sd'][s_],
+                                                  eb[tr]['lat_o_sd'][s_], eb[ct]['lat_o_sd'][s_])
+          if b0s:
+            d['before'] = dict(mark=int(mark) - LAT_RISE_M, beyond_s=group_mean(b0s), beyond_o=group_mean(b0o))
+            d['rise_s'], d['rise_o'] = paired(bs, b0s), paired(bo, b0o)
         blk['pairs'][tr] = d
+    # three times the steps, three times the spread? Large steps over small steps, per seed: the raw spread of the
+    # controls and of the trained arms, and the part of the trained arms beyond chance
+    (small, small_ct, _), (big, big_ct, _) = TRAINED_GRID
+    ratio = lambda xa, xb: group_mean({s_: xa[s_] / xb[s_] for s_ in sorted(set(xa) & set(xb)) if xb[s_] > 0})
+    blk['steps3'] = {}
+    for kind, hi, lo in (('trained', big, small), ('control', big_ct, small_ct)):
+      if hi in codes and lo in codes:
+        blk['steps3'][kind] = {k: ratio(codes[hi][k], codes[lo][k]) for k in ('lat_s_sd', 'lat_o_sd')}
+    if big in blk['pairs'] and small in blk['pairs']:
+      for k in ('beyond_s', 'beyond_o'):
+        blk['steps3']['trained'][k] = ratio(blk['pairs'][big][k]['seeds'], blk['pairs'][small][k]['seeds'])
     # module means: the spacing change of a module counts only if it has the same sign across the agents (noise
     # is shared between the cells of a module, so the control's range is no yardstick); module orientations
     # differ by seed, so the orientation change of a module is reported as a size only
@@ -660,9 +699,9 @@ def fp(p):
   return '< 0.001' if p < 0.001 else f'{p:.3f}' if p < 0.1 else f'{p:.2f}'
 
 
-def stat_row(label, t):
-  ci = '–' if t.get('ci95') is None else f'{sg(t["diff"] - t["ci95"])} to {sg(t["diff"] + t["ci95"])}'
-  return (f'| {label} | {f1(t.get("a"))} | {f1(t.get("b"))} | {sg(t["diff"])} ± {f1(t.get("sem"))} | {ci} | '
+def stat_row(label, t, nd=1):
+  ci = '–' if t.get('ci95') is None else f'{sg(t["diff"] - t["ci95"], nd)} to {sg(t["diff"] + t["ci95"], nd)}'
+  return (f'| {label} | {f1(t.get("a"), nd)} | {f1(t.get("b"), nd)} | {sg(t["diff"], nd)} ± {f1(t.get("sem"), nd)} | {ci} | '
           f'{fp(t.get("p"))} | {fp(t.get("p_holm"))} | {fp(t.get("p_flip"))} | {t["pos"]}/{t["n"]} |')
 
 
@@ -758,13 +797,13 @@ def write_results_md(S, path):
             'module. The codes ending in `X` are the noise controls (random sign on the gradient). "Both together" '
             'is the SD of the displacement of a firing field that lies 1 m from the centre of the room.', '',
             '| code | agents | spacing SD (% of spacing) | orientation SD (degrees) | both together (cm at 1 m) | '
-            'mean spacing change per module (%) | mean orientation change per module (degrees) | cells at the ±50 % limit |',
+            'mean spacing change per module (%) | size of the orientation change per module (degrees) | cells at the ±50 % limit |',
             '|---|---|---|---|---|---|---|---|']
       for c, g in sorted(blk['codes'].items()):
         L.append(f'| {lab(c)} | {g["lat_s_sd"]["n"]} | {f1(g["lat_s_sd"]["mean"], 2)} ± {f1(g["lat_s_sd"]["sem"], 2)} | '
                  f'{f1(g["lat_o_sd"]["mean"], 2)} ± {f1(g["lat_o_sd"]["sem"], 2)} | {f1(g["both"]["mean"], 2)} | '
                  + ', '.join(sg(g[f'lat_s_mean_m{m}']['mean'], 2) for m in range(4)) + ' | '
-                 + ', '.join(sg(g[f'lat_o_mean_m{m}']['mean'], 2) for m in range(4)) + ' | '
+                 + ', '.join(f1(x['mean'], 2) for x in blk['module_means'][c]['o_abs']) + ' | '
                  + f'{f1(100 * g["lat_s_clamped"]["mean"], 2)} % |')
       L += ['', 'Spread per module (SD, modules with 40, 57, 81 and 115 cm spacing):', '',
             '| code | spacing SD per module (%) | orientation SD per module (degrees) |', '|---|---|---|']
@@ -774,7 +813,7 @@ def write_results_md(S, path):
       L.append('')
       for tr, d in sorted(blk.get('pairs', {}).items()):
         L += [f'`{tr}` against its noise control:', '', HEAD]
-        L += [stat_row(f'{k_}: trained - control', d[k]) for k, k_ in
+        L += [stat_row(f'{k_}: trained - control', d[k], 2) for k, k_ in
               (('lat_s_sd', 'spacing SD (%)'), ('lat_o_sd', 'orientation SD (degrees)'), ('both', 'both together (cm at 1 m)'))]
         ex = d['excess_spacing_over_orientation']
         ci = lambda g: (f'{f1(g["mean"] - stats.t.ppf(0.975, g["n"] - 1) * g["sem"], 2)} to '
@@ -787,12 +826,28 @@ def write_results_md(S, path):
               f'{f1(d["beyond_s"]["mean"], 2)} ± {f1(d["beyond_s"]["sem"], 2)} %, orientation {f1(d["beyond_o"]["mean"], 2)} ± '
               f'{f1(d["beyond_o"]["sem"], 2)} degrees. Their balance, spacing over orientation (1 = equal, a recorded '
               f'module 3.4): {f1(ex["mean"], 2)} ± {f1(ex["sem"], 2)} ({ex["n"]} agents).', '']
+        if 'before' in d:
+          L += [f'Is the part beyond chance still rising? At {d["before"]["mark"]} M frames it was '
+                f'{f1(d["before"]["beyond_s"]["mean"], 2)} ± {f1(d["before"]["beyond_s"]["sem"], 2)} % (spacing) and '
+                f'{f1(d["before"]["beyond_o"]["mean"], 2)} ± {f1(d["before"]["beyond_o"]["sem"], 2)} degrees (orientation). '
+                f'Change since then, paired within seed:', '', HEAD,
+                stat_row(f'spacing beyond chance (%): {mark} M - {d["before"]["mark"]} M', d['rise_s'], 2),
+                stat_row(f'orientation beyond chance (degrees): {mark} M - {d["before"]["mark"]} M', d['rise_o'], 2), '']
+      s3 = blk.get('steps3') or {}
+      if s3.get('trained') and s3.get('control'):
+        g2 = lambda g: f'{f1(g["mean"], 2)} ± {f1(g["sem"], 2)}'
+        L += ['Three times the steps, three times the spread? Large steps over small steps, per agent (mean ± SEM): '
+              f'controls, spacing {g2(s3["control"]["lat_s_sd"])} and orientation {g2(s3["control"]["lat_o_sd"])}; '
+              f'trained, spacing {g2(s3["trained"]["lat_s_sd"])} and orientation {g2(s3["trained"]["lat_o_sd"])}'
+              + (f'; the part of the trained arms beyond chance, spacing {g2(s3["trained"]["beyond_s"])} and orientation '
+                 f'{g2(s3["trained"]["beyond_o"])}' if 'beyond_s' in s3['trained'] else '') + '.', '']
       if blk.get('module_means'):
-        L += ['Mean spacing change of each module over the agents (%, mean ± SEM, agents with a positive change), and '
-              'the mean size of its orientation change (degrees):', '',
+        L += ['Mean spacing change of each module over the agents (%, mean ± SEM, 95 % interval, agents with a positive '
+              'change), and the mean size of its orientation change (degrees):', '',
               '| code | 40 cm | 57 cm | 81 cm | 115 cm | orientation, size |', '|---|---|---|---|---|---|']
+        mci = lambda t: '–' if t.get('ci95') is None else f'{sg(t["diff"] - t["ci95"], 2)} to {sg(t["diff"] + t["ci95"], 2)}'
         for c, mm in sorted(blk['module_means'].items()):
-          L.append(f'| {lab(c)} | ' + ' | '.join(f'{sg(t["diff"], 2)} ± {f1(t.get("sem"), 2)} ({t["pos"]}/{t["n"]})' for t in mm['s'])
+          L.append(f'| {lab(c)} | ' + ' | '.join(f'{sg(t["diff"], 2)} ± {f1(t.get("sem"), 2)} ({mci(t)}; {t["pos"]}/{t["n"]})' for t in mm['s'])
                    + ' | ' + ', '.join(f1(g['mean'], 2) for g in mm['o_abs']) + ' |')
         L.append('')
       sc = T.get('scores', {}).get(env, {}).get(mark)

@@ -171,8 +171,12 @@ def main():
   def tg_done(mark=None):
     """True when all four arms of block tg have 8 agents with a score and a spread at that mark."""
     sc_, sp_ = tg_blk('scores', mark).get('codes', {}), tg_blk('spread', mark).get('codes', {})
-    return all(sc_.get(c_, {}).get('n', 0) >= 8 and sp_.get(c_, {}).get('lat_s_sd', {}).get('n', 0) >= 8
-               for c_ in TG_ARMS)
+    if not all(sc_.get(c_, {}).get('n', 0) >= 8 and sp_.get(c_, {}).get('lat_s_sd', {}).get('n', 0) >= 8
+               for c_ in TG_ARMS):
+      return False
+    # and every run has been trained to the mark (a run that stopped up to 1.5 M frames short would still be counted)
+    top = (mark or max(S['marks'])) * 1e6
+    return all(r_['frames'] >= top - 0.5e6 for r_ in T.get('runs', {}).values() if r_['code'] in TG_ARMS)
 
   def tg_running():
     """The block has been launched and is not complete yet."""
@@ -201,36 +205,29 @@ def main():
     Group means: 'lat_s_sd_ratio', 'lat_o_sd_ratio' (multiples of the control), 'excess_spacing_over_orientation'."""
     return tg_blk('spread', mark)['pairs'][trained][key]
 
-  def tg_growth(code, what='s', last=100):
-    """Change of the mean spread of an arm over the last `last` million frames, as a fraction of its end value."""
-    col = dict(s=1, o=2)[what]
-    ends, befores = [], []
-    for r_ in T.get('runs', {}).values():
-      if r_['code'] == code and r_['traj']:
-        tr = r_['traj']
-        ends.append(tr[-1][col])
-        befores.append(min(tr, key=lambda row: abs(row[0] - (tr[-1][0] - last * 1e6)))[col])
-    return (sum(ends) / len(ends) - sum(befores) / len(befores)) / (sum(ends) / len(ends)) if ends else float('nan')
-  def tg_beyond(trained, what='s', at=None):
-    """Spread of a trained arm beyond its control at a time (million frames; None = the end): the mean over
-    seeds of sqrt(trained^2 - 1.3 x control^2), 0 where that is negative. In % of spacing or degrees."""
-    col, ctl, vals = dict(s=1, o=2)[what], TG_CONTROL[trained], []
-    runs_ = T.get('runs', {})
-    for name, r_ in runs_.items():
-      twin = runs_.get(name.replace(trained + '_', ctl + '_', 1))
-      if r_['code'] != trained or not twin or not r_['traj'] or not twin['traj']:
-        continue
-      pick_ = lambda tr: (tr[-1] if at is None else min(tr, key=lambda row: abs(row[0] - at * 1e6)))[col]
-      vals.append(max(pick_(r_['traj']) ** 2 - 1.3 * pick_(twin['traj']) ** 2, 0.0) ** 0.5)
-    return sum(vals) / len(vals) if vals else float('nan')
+  def tg_beyond(trained, what='s', mark=None, before=False):
+    """Spread of a trained arm beyond chance: mean over the agents of sqrt(trained^2 - 1.3 x control^2), 0 where
+    that is negative (group mean with SEM; % of spacing for 's', degrees for 'o'). before=True: the same
+    100 million frames before the mark."""
+    p_ = tg_blk('spread', mark)['pairs'][trained]
+    return (p_['before'] if before else p_)['beyond_' + what]
+
+  def tg_rise(trained, what='s', mark=None):
+    """Change of the spread beyond chance over the last 100 million frames before the mark, paired within seed."""
+    return tg_blk('spread', mark)['pairs'][trained]['rise_' + what]
+
+  def tg_steps3(kind, key, mark=None):
+    """Large steps over small steps, per agent: kind 'trained' or 'control'; key 'lat_s_sd', 'lat_o_sd', and for
+    the trained arms also 'beyond_s', 'beyond_o' (group mean with SEM)."""
+    return tg_blk('spread', mark)['steps3'][kind][key]
 
   def tg_ci(g):
     """95 % interval of a group mean (mean and SEM over the agents), as 'a to b'."""
     from scipy import stats as st_
     h = st_.t.ppf(0.975, g['n'] - 1) * g['sem']
     return f'{n(g["mean"] - h, 2)} to {n(g["mean"] + h, 2)}'
-  helpers.update(T=T, tg=tg, tgc=tgc, tgs=tgs, tg_done=tg_done, tg_running=tg_running, tg_growth=tg_growth,
-                 tg_beyond=tg_beyond, tg_ci=tg_ci, LC=opt('learned_lattice_cells.json'))
+  helpers.update(T=T, tg=tg, tgc=tgc, tgs=tgs, tg_done=tg_done, tg_running=tg_running, tg_rise=tg_rise,
+                 tg_beyond=tg_beyond, tg_steps3=tg_steps3, tg_ci=tg_ci, LC=opt('learned_lattice_cells.json'))
 
   # ---------------------------------------------------------------- tables for the details page
   LAB = S.get('labels', {})
@@ -397,18 +394,75 @@ def main():
     return '\n'.join(rows)
 
   def t_tg_modules(mark=None):
-    """Block tg: spread and mean change per module (40, 57, 81 and 115 cm spacing)."""
+    """Block tg: spread per module (40, 57, 81 and 115 cm spacing) and the share of cells at the limit."""
     sp = tg_blk('spread', mark).get('codes', {})
-    rows = ['| arm | spacing SD per module (%) | orientation SD per module (degrees) | mean spacing change per module (%) | '
-            'mean orientation change per module (degrees) | cells at the ± 50 % limit |', '|---|---|---|---|---|---|']
+    rows = ['| arm | spacing SD per module (%) | orientation SD per module (degrees) | cells at the ± 50 % limit |',
+            '|---|---|---|---|']
     for c_ in TG_ARMS:
       if c_ in sp:
         g = sp[c_]
         rows.append(f'| {TG_NAME[c_]} | ' + ', '.join(n(g[f'lat_s_sd_m{m}']['mean'], 2) for m in range(4)) + ' | '
                     + ', '.join(n(g[f'lat_o_sd_m{m}']['mean'], 2) for m in range(4)) + ' | '
-                    + ', '.join(sg(g[f'lat_s_mean_m{m}']['mean'], 2) for m in range(4)) + ' | '
-                    + ', '.join(sg(g[f'lat_o_mean_m{m}']['mean'], 2) for m in range(4)) + ' | '
                     + f'{n(100 * g["lat_s_clamped"]["mean"], 2)} % |')
+    return '\n'.join(rows)
+
+  def t_tg_module_means(mark=None):
+    """Block tg: the mean spacing change of each module over the agents (mean, 95 % interval, agents with a
+    positive change) and the size of its orientation change (module orientations differ from seed to seed, so
+    the orientation change has no common direction)."""
+    mm = tg_blk('spread', mark).get('module_means', {})
+    rows = ['| arm | 40 cm | 57 cm | 81 cm | 115 cm | size of the orientation change per module (degrees) |',
+            '|---|---|---|---|---|---|']
+
+    def cell(t):
+      if t.get('ci95') is None:
+        return '–'
+      return f'{sg(t["diff"], 2)} % ({sg(t["diff"] - t["ci95"], 2)} to {sg(t["diff"] + t["ci95"], 2)}), {t["pos"]} of {t["n"]}'
+    for c_ in TG_ARMS:
+      if c_ in mm:
+        rows.append(f'| {TG_NAME[c_]} | ' + ' | '.join(cell(t) for t in mm[c_]['s']) + ' | '
+                    + ', '.join(n(g['mean'], 2) for g in mm[c_]['o_abs']) + ' |')
+    return '\n'.join(rows)
+
+  def t_tg_spread(mark=None):
+    """Block tg: the trained spread against its control, one column per step size."""
+    pr = tg_blk('spread', mark).get('pairs', {})
+    arms = [a_ for a_ in ('lgrid', 'lgrid3') if a_ in pr]
+    if not arms:
+      return ''
+    gm = lambda g, nd=2: '–' if not g or g.get('sem') is None else f'{n(g["mean"], nd)} ± {n(g["sem"], nd)}'
+    gci = lambda g: '–' if not g or g.get('sem') is None else f'{n(g["mean"], 2)} ({tg_ci(g)})'
+    dci = lambda t: '–' if not t or t.get('ci95') is None else f'{sg(t["diff"], 2)} ({sg(t["diff"] - t["ci95"], 2)} to {sg(t["diff"] + t["ci95"], 2)})'
+    rows = ['| | ' + ' | '.join('small steps' if a_ == 'lgrid' else 'large steps' for a_ in arms) + ' |',
+            '|---|' + '---|' * len(arms)]
+
+    def add(label, f):
+      rows.append(f'| {label} | ' + ' | '.join(f(pr[a_]) for a_ in arms) + ' |')
+    add('spacing SD, trained as a multiple of the control (95 % interval)', lambda d: gci(d['lat_s_sd_ratio']))
+    add('orientation SD, trained as a multiple of the control (95 % interval)', lambda d: gci(d['lat_o_sd_ratio']))
+    add('spread beyond chance, spacing (% of spacing) ± SEM', lambda d: gm(d['beyond_s']))
+    add('spread beyond chance, orientation (degrees) ± SEM', lambda d: gm(d['beyond_o']))
+    add('balance of the two, spacing over orientation ± SEM (agents counted)',
+        lambda d: f'{gm(d["excess_spacing_over_orientation"])} ({d["excess_spacing_over_orientation"]["n"]})')
+    if all('before' in pr[a_] for a_ in arms):
+      back = pr[arms[0]]['before']['mark']
+      add(f'spread beyond chance at {back} M frames, spacing (%) ± SEM', lambda d: gm(d['before']['beyond_s']))
+      add(f'spread beyond chance at {back} M frames, orientation (degrees) ± SEM', lambda d: gm(d['before']['beyond_o']))
+      add('rise since then, spacing (%) (95 % interval)', lambda d: dci(d['rise_s']))
+      add('rise since then, orientation (degrees) (95 % interval)', lambda d: dci(d['rise_o']))
+    return '\n'.join(rows)
+
+  def t_tg_steps3(mark=None):
+    """Block tg: large steps over small steps, per agent (three times the steps, three times the spread?)."""
+    s3 = tg_blk('spread', mark).get('steps3', {})
+    if not s3.get('trained') or not s3.get('control'):
+      return ''
+    gm = lambda g: '–' if not g or g.get('sem') is None else f'{n(g["mean"], 2)} ± {n(g["sem"], 2)}'
+    rows = ['| large steps over small steps | spacing SD | orientation SD |', '|---|---|---|',
+            f'| control | {gm(s3["control"]["lat_s_sd"])} | {gm(s3["control"]["lat_o_sd"])} |',
+            f'| trained | {gm(s3["trained"]["lat_s_sd"])} | {gm(s3["trained"]["lat_o_sd"])} |']
+    if 'beyond_s' in s3['trained']:
+      rows.append(f'| trained, the part beyond chance | {gm(s3["trained"]["beyond_s"])} | {gm(s3["trained"]["beyond_o"])} |')
     return '\n'.join(rows)
 
   def t_tg_pairs(mark=None):
@@ -437,7 +491,8 @@ def main():
         if c_ in sc_.get('vs', {}).get(ref, {}):
           rows.append(line(f'score: {TG_NAME[c_]} − {LAB.get(ref, ref)}', sc_['vs'][ref][c_]))
     return '\n'.join(rows)
-  helpers.update(t_tg=t_tg, t_tg_modules=t_tg_modules, t_tg_pairs=t_tg_pairs, TG_NAME=TG_NAME)
+  helpers.update(t_tg=t_tg, t_tg_modules=t_tg_modules, t_tg_pairs=t_tg_pairs, TG_NAME=TG_NAME,
+                 t_tg_module_means=t_tg_module_means, t_tg_spread=t_tg_spread, t_tg_steps3=t_tg_steps3)
 
   helpers.update(F=F, lab=lab, pv=pv, pm=pm, t_codes=t_codes, t_named=t_named, t_learned=t_learned, t_search=t_search,
                  t_learned_scores=t_learned_scores, t_lesions=t_lesions, t_groups=t_groups, t_free=t_free,
