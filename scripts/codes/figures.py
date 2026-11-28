@@ -470,23 +470,44 @@ TG_ORDER = ('lgridX', 'lgrid', 'lgrid3X', 'lgrid3')
 
 
 def spread_labels(ax, ends, x, top, line=0.056):
-  """Names at the right end of the lines, kept apart when two lines end close together: every name gets the
-  height of its text (line = height of one text line as a fraction of the axis), and a stack that would
-  leave the axis at the top is moved down as a whole."""
+  """Names at the right end of the lines. Every name gets the height of its text (line = height of one text
+  line as a fraction of the axis). Names that would overlap are put in one stack, and each stack is centred
+  on the mean end of its lines, so no name moves further from its line than it has to."""
   ends = sorted(ends, key=lambda e: e[0])
-  h = [(e[1].count('\n') + 1) * line * top for e in ends]
-  ypos = []
-  for i, e in enumerate(ends):
-    ypos.append(max(e[0], h[i] / 2) if i == 0 else max(e[0], ypos[-1] + (h[i - 1] + h[i]) / 2))
-  over = (ypos[-1] + h[-1] / 2) - top * 1.04 if ypos else 0.0
-  if over > 0:      # push the stack down, from the top, without crossing below the first name's floor
-    ypos[-1] -= over
-    for i in range(len(ypos) - 2, -1, -1):
-      ypos[i] = min(ypos[i], ypos[i + 1] - (h[i] + h[i + 1]) / 2)
-  for y, e in zip(ypos, ends):      # a short piece of the line itself in front of its name
-    ax.plot([x, x + 0.055 * x], [y, y], color=e[2], ls=e[3], lw=2.0, solid_capstyle='butt', clip_on=False)
-    ax.text(x + 0.075 * x, y, e[1], ha='left', va='center', fontsize=9, color=INK, linespacing=0.92)
+  y, h = [e[0] for e in ends], [(e[1].count('\n') + 1) * line * top for e in ends]
+  lo, hi = 0.0, top * 1.04
+
+  def place(block):
+    tot = sum(h[i] for i in block)
+    start = min(max(sum(y[i] for i in block) / len(block) - tot / 2, lo), max(hi - tot, lo))
+    out = []
+    for i in block:
+      out.append(start + h[i] / 2)
+      start += h[i]
+    return out
+  blocks, merged = [[i] for i in range(len(y))], True
+  while merged:
+    merged = False
+    for k in range(len(blocks) - 1):
+      pa, pb = place(blocks[k]), place(blocks[k + 1])
+      if pa[-1] + h[blocks[k][-1]] / 2 > pb[0] - h[blocks[k + 1][0]] / 2 + 1e-9:
+        blocks[k:k + 2] = [blocks[k] + blocks[k + 1]]
+        merged = True
+        break
+  ypos = [0.0] * len(y)
+  for block in blocks:
+    for i, p_ in zip(block, place(block)):
+      ypos[i] = p_
+  for yy, e in zip(ypos, ends):      # a short piece of the line itself in front of its name
+    ax.plot([x, x + 0.055 * x], [yy, yy], color=e[2], ls=e[3], lw=2.0, solid_capstyle='butt', clip_on=False)
+    ax.text(x + 0.075 * x, yy, e[1], ha='left', va='center', fontsize=9, color=INK, linespacing=0.92)
   return ypos
+
+
+def frame_ticks(xmax):
+  """Ticks of the training-frames axis: every 100 M for a full run, finer for a run that is still short."""
+  step = next(st for st in (10, 20, 50, 100) if xmax / st <= 7)
+  return [x for x in range(0, int(xmax) + 2, step)]
 
 
 def fig_trained_lattice(S):
@@ -505,7 +526,7 @@ def fig_trained_lattice(S):
   codes = [c for c in TG_ORDER if c in traj]
   fig, axes = plt.subplots(2, 2, figsize=(10.2, 7.4), gridspec_kw=dict(hspace=0.36, wspace=0.34))
   xmax = max(t[-1][0] for v in traj.values() for t in v.values())
-  ticks = [x for x in (0, 100, 200, 300, 400, 500, 600) if x <= xmax + 1]
+  ticks = frame_ticks(xmax)
   for ax, col, ylab, ref, unit in ((axes[0, 0], 1, 'spread of spacing within a module\n(% of the module spacing)', 6.0, ' %'),
                                    (axes[0, 1], 2, 'spread of orientation within a module\n(degrees)', 1.0, '°')):
     top = max([t[-1][col] for v in traj.values() for t in v.values()] + [ref * 1.12])
@@ -541,7 +562,7 @@ def fig_trained_lattice(S):
   fixed = [('gc100', BLUE, 'regular grid'), ('gcvar', DARK, 'fixed spread'), ('gcvar3', DARKER, 'fixed spread × 3')]
   lines = fixed + [(c, TG[c][0], TG[c][1]) for c in codes]
   data = curves_by(read_csv('curves.csv'), 'open', 'ffb', [c for c, _, _ in lines])
-  ymax = max([max(d.values()) for v in data.values() for d in v.values()] or [1.0])
+  ymax = max([val for v in data.values() for d in v.values() for xx, val in d.items() if xx - 5 <= xmax + 1] or [1.0])
   ends = []
   for c, colr, lab_ in lines:
     if c not in data:
@@ -550,7 +571,7 @@ def fig_trained_lattice(S):
     x, m = [], []
     for xx in xs:
       v = [d[xx] for d in data[c].values() if xx in d]
-      if len(v) >= min(3, len(data[c])):
+      if len(v) >= min(3, len(data[c])) and xx - 5 <= xmax + 1:      # the fixed codes only as far as these runs have got
         x.append(xx - 5)
         m.append(np.mean(v))
     if x:

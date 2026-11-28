@@ -211,8 +211,26 @@ def main():
         ends.append(tr[-1][col])
         befores.append(min(tr, key=lambda row: abs(row[0] - (tr[-1][0] - last * 1e6)))[col])
     return (sum(ends) / len(ends) - sum(befores) / len(befores)) / (sum(ends) / len(ends)) if ends else float('nan')
+  def tg_beyond(trained, what='s', at=None):
+    """Spread of a trained arm beyond its control at a time (million frames; None = the end): the mean over
+    seeds of sqrt(trained^2 - 1.3 x control^2), 0 where that is negative. In % of spacing or degrees."""
+    col, ctl, vals = dict(s=1, o=2)[what], TG_CONTROL[trained], []
+    runs_ = T.get('runs', {})
+    for name, r_ in runs_.items():
+      twin = runs_.get(name.replace(trained + '_', ctl + '_', 1))
+      if r_['code'] != trained or not twin or not r_['traj'] or not twin['traj']:
+        continue
+      pick_ = lambda tr: (tr[-1] if at is None else min(tr, key=lambda row: abs(row[0] - at * 1e6)))[col]
+      vals.append(max(pick_(r_['traj']) ** 2 - 1.3 * pick_(twin['traj']) ** 2, 0.0) ** 0.5)
+    return sum(vals) / len(vals) if vals else float('nan')
+
+  def tg_ci(g):
+    """95 % interval of a group mean (mean and SEM over the agents), as 'a to b'."""
+    from scipy import stats as st_
+    h = st_.t.ppf(0.975, g['n'] - 1) * g['sem']
+    return f'{n(g["mean"] - h, 2)} to {n(g["mean"] + h, 2)}'
   helpers.update(T=T, tg=tg, tgc=tgc, tgs=tgs, tg_done=tg_done, tg_running=tg_running, tg_growth=tg_growth,
-                 LC=opt('learned_lattice_cells.json'))
+                 tg_beyond=tg_beyond, tg_ci=tg_ci, LC=opt('learned_lattice_cells.json'))
 
   # ---------------------------------------------------------------- tables for the details page
   LAB = S.get('labels', {})
