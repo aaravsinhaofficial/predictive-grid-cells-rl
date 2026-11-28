@@ -69,6 +69,14 @@ indices:
   learnable shifts      set_shift(): per-cell (forward, sideways) look-ahead
                         vectors supplied from outside (code/train.py
                         --learn_shift trains them with the policy)
+  learnable lattice     set_lattice(): per-cell (relative spacing change s,
+                        orientation change o in radians) supplied from outside
+                        (code/train.py --learn_lattice trains them with the
+                        policy). The cell's whole map is scaled by 1 + s and
+                        rotated by o about the centre of the room:
+                        r_n(x) = r0_n(R(-o) x / (1 + s)). This is the family of
+                        the within-module spread above: s = spacing_sd * z,
+                        o = orient_sd * z' gives the same cells.
 """
 import hashlib
 import math
@@ -271,6 +279,7 @@ class GridPopulation:
     self.warp_Q = torch.as_tensor(warp_Q, **f32)       # [N,k,2]
     self.warp_psi = torch.as_tensor(warp_psi, **f32)   # [N,k]
     self.learned_shift = False
+    self.lattice = None        # learned per-cell (spacing change, orientation change) [N,2]; None = as built
     self.is_pgc = torch.as_tensor(is_pgc, device=self.device)
     self._band_dir_t = torch.as_tensor(self.band_dir, dtype=torch.long, device=self.device)
     self.pgc_idx = np.where(is_pgc)[0]
@@ -316,6 +325,13 @@ class GridPopulation:
     self.has_lat = bool((self.shift_lat != 0).any())
     self.learned_shift = True
 
+  def set_lattice(self, lattice):
+    """Replace every cell's lattice change: lattice [N,2] = (s, o), spacing
+    x (1 + s) and orientation + o radians, both about the centre of the room
+    (None: the cells as built). Used for learned spacings and orientations."""
+    self.lattice = (None if lattice is None else
+                    torch.as_tensor(lattice, dtype=torch.float32, device=self.device).detach().clone())
+
   def _module_counts(self, k_total, sizes):
     """How many PGCs each module gets under pgc_layout (sum == k_total)."""
     M = len(sizes)
@@ -358,7 +374,7 @@ class GridPopulation:
     return per
 
   # ------------------------------------------------------------------ core
-  def activity(self, pos, dir=None, vel=None, shift_scale=1.0, shift=None):
+  def activity(self, pos, dir=None, vel=None, shift_scale=1.0, shift=None, lattice=None):
     """Population activity [B, N] in [0, 1].
 
     pos [B,2] allocentric position (m); dir [B,2] unit heading-of-motion
@@ -367,6 +383,9 @@ class GridPopulation:
     cells -- the `pgc_as_gc` evaluation probe).
     shift: optional [N,2] tensor of (forward, leftward) look-aheads that
     replaces the stored ones (it may require grad: learnable shifts).
+    lattice: optional [N,2] tensor of (relative spacing change, orientation
+    change in radians) that replaces the stored one (it may require grad:
+    learnable spacings and orientations).
     """
     pos = pos.to(self.device, torch.float32)
     B = pos.shape[0]
@@ -389,6 +408,14 @@ class GridPopulation:
       if self.has_lat:
         left = torch.stack([-src[:, 1], src[:, 0]], 1)
         x = x + (shift_scale * self.shift_lat)[None, :, None] * left[:, None, :]
+    lat = self.lattice if lattice is None else lattice
+    if lat is not None:
+      # Each cell reads its map at R(-o) x / (1 + s): the map itself is scaled by
+      # 1 + s and rotated by o about the centre of the room.
+      c, s_ = torch.cos(lat[:, 1])[None], torch.sin(lat[:, 1])[None]
+      inv = (1.0 / (1.0 + lat[:, 0]))[None]
+      x = torch.stack([(c * x[..., 0] + s_ * x[..., 1]) * inv,
+                       (c * x[..., 1] - s_ * x[..., 0]) * inv], -1)
     if self.has_warp:
       ph = torch.einsum('bnd,nkd->bnk', x, self.warp_Q) + self.warp_psi[None]
       x = x + torch.einsum('bnk,nkd->bnd', torch.sin(ph), self.warp_A)
@@ -450,8 +477,8 @@ class GridPopulation:
 
   def lattice_hash(self):
     """Fingerprint of everything that defines the cells as built (wave
-    vectors, phases, look-ahead vectors, warp); learned shifts are not
-    included. A resumed run must reproduce it."""
+    vectors, phases, look-ahead vectors, warp); learned shifts and learned
+    lattice changes are not included. A resumed run must reproduce it."""
     h = hashlib.sha256()
     for k in ('K', 'phi', 'shifts', 'shifts_lat', 'warp_A', 'warp_Q', 'warp_psi'):
       h.update(np.round(np.asarray(self._np[k], dtype=np.float64), 9).tobytes())
@@ -462,4 +489,6 @@ class GridPopulation:
     for k in ('K', 'phi', 'shift', 'shift_lat', 'is_pgc', '_band_dir_t',
               'warp_A', 'warp_Q', 'warp_psi'):
       setattr(self, k, getattr(self, k).to(self.device))
+    if self.lattice is not None:
+      self.lattice = self.lattice.to(self.device)
     return self

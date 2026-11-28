@@ -54,6 +54,17 @@ and the raw parameters ('shift_param'). --shift_scramble 1 multiplies the
 look-ahead gradient by a random sign per parameter at every update: the same
 step sizes with no signal, the control for how far noise alone moves them.
 
+Learnable spacings and orientations (--learn_lattice 1): every cell has two
+numbers, both starting at 0: s, its spacing relative to the module spacing
+(spacing = module spacing x (1 + s), kept within +-0.5), and o, its orientation
+change in radians. The cell's whole map is scaled and rotated about the centre
+of the room (codes_var.GridPopulation.activity, argument lattice), so s = o = 0
+is the population as built. They are trained exactly like the look-aheads
+(same loss, recomputed current and goal code, own learning rate --lattice_lr,
+not gradient-clipped); checkpoints store them as 'lattice' [n_cells, 2].
+--lattice_scramble 1 is the same noise control: a random sign on the gradient
+of every one of these numbers at every update.
+
 Example:
   python -m code.train --cond pgc33 --policy lstm --seed 1 \
       --frames 300000000 --out runs/pgc33_lstm_s1
@@ -117,6 +128,14 @@ def parse_args(argv=None):
                  help='1: random sign on the look-ahead gradient at every update (noise control)')
   t.add_argument('--shift_lr', type=float, default=1e-4,
                  help='learning rate of the look-ahead vectors (metres per normalised step)')
+  t.add_argument('--learn_lattice', type=int, default=0,
+                 help='1: train a spacing change and an orientation change per cell (module docstring)')
+  t.add_argument('--lattice_lr', type=float, default=1e-4,
+                 help='learning rate of the spacing changes (fraction of the module spacing) and the '
+                      'orientation changes (radians), per normalised step')
+  t.add_argument('--lattice_scramble', type=int, default=0,
+                 help='1: random sign on the gradient of the spacing and orientation changes at every '
+                      'update (noise control)')
   t.add_argument('--tf32', type=int, default=1,
                  help='TF32 for cuDNN convolutions (matmuls, incl. the code '
                       'lookup and the LSTM, stay full FP32)')
@@ -137,7 +156,7 @@ def check_resume_config(cfg, path):
   for k, v in (('rooms', 'none'), ('pgc_shift_dist', 'rule'), ('pgc_shift_angle', 0.0),
                ('pgc_shift_angle_alt', 0), ('spacing_sd', 0.0), ('orient_sd_deg', 0.0),
                ('lattice_ellip', 1.0), ('lattice_shear', 0.0), ('field_jitter', 0.0),
-               ('learn_shift', 0)):
+               ('learn_shift', 0), ('learn_lattice', 0)):
     old.setdefault(k, v)
     req.setdefault(k, v)
   bad = {k: (old.get(k), req.get(k)) for k in EXPERIMENT_KEYS
@@ -167,6 +186,8 @@ def check_resume_config(cfg, path):
 def main(argv=None):
   args = parse_args(argv)
   cfg = resolve_cond(vars(args))
+  if cfg.get('learn_lattice') and cfg['code_mode'] == 'none':
+    raise SystemExit('--learn_lattice needs a population code (not --cond none / --code_mode none)')
   os.makedirs(cfg['out'], exist_ok=True)
   cfg_path = os.path.join(cfg['out'], 'config.json')
   resume_path = os.path.join(cfg['out'], 'resume.pt')
@@ -258,6 +279,9 @@ def main(argv=None):
       return torch.stack([fwd, torch.zeros_like(fwd)], 1)
     return p
 
+  lat_param = None       # learnable spacing and orientation changes: [n_cells, 2] (s, o in radians)
+  LAT_S_MAX = 0.5        # spacing stays within module spacing x (1 +- 0.5), as in the fixed spread codes
+  code_lrs = []          # learning rates of the parameter groups after the policy's
   if cfg.get('learn_shift'):
     if cfg['learn_shift'] == 2:      # start: mean look-ahead of each module's predictive cells
       init = torch.stack([pop.shift[(mod_idx == m) & pop.is_pgc].mean()
@@ -265,8 +289,14 @@ def main(argv=None):
     else:
       init = torch.stack([pop.shift, pop.shift_lat], 1)
     shift_param = torch.nn.Parameter(init.clone())
-    opt = torch.optim.RMSprop([{'params': list(policy.parameters())},
-                               {'params': [shift_param], 'lr': cfg['shift_lr']}],
+    code_lrs.append(([shift_param], cfg['shift_lr']))
+  if cfg.get('learn_lattice'):
+    lat_param = torch.nn.Parameter(torch.zeros(pop.n_cells, 2, device=dev))
+    code_lrs.append(([lat_param], cfg['lattice_lr']))
+  learn_code = bool(code_lrs)      # the update recomputes the codes with trainable numbers
+  if code_lrs:
+    opt = torch.optim.RMSprop([{'params': list(policy.parameters())}] +
+                              [{'params': ps, 'lr': lr_} for ps, lr_ in code_lrs],
                               lr=cfg['lr'], alpha=cfg['rms_alpha'], eps=cfg['rms_eps'])
   else:
     opt = torch.optim.RMSprop(policy.parameters(), lr=cfg['lr'],
@@ -289,6 +319,8 @@ def main(argv=None):
     opt.load_state_dict(st['opt'])
     if shift_param is not None:
       shift_param.data.copy_(st['shift_param'].to(dev))
+    if lat_param is not None:
+      lat_param.data.copy_(st['lat_param'].to(dev))
     frames_done, update = st['frames_done'], st['update']
     episodes_seen = st.get('episodes_seen', 0)
     torch.set_rng_state(st['cpu_rng'].cpu())
@@ -301,6 +333,10 @@ def main(argv=None):
     policy.load_state_dict(ck['policy'])
     if shift_param is not None and 'shift_param' in ck:
       shift_param.data.copy_(ck['shift_param'].to(dev))
+    if lat_param is not None:
+      if 'lattice' not in ck:
+        raise SystemExit(f'{weights_ckpt} holds no trained spacings and orientations (learn_lattice)')
+      lat_param.data.copy_(ck['lattice'].to(dev))
     frames_done, update = int(ck['frames']), int(ck.get('update', 0))
     episodes_seen = ck.get('episodes_seen')
     if episodes_seen is None:       # older checkpoints: count the logged episodes
@@ -327,6 +363,8 @@ def main(argv=None):
       st['cuda_rng'] = torch.cuda.get_rng_state(dev)
     if shift_param is not None:
       st['shift_param'] = shift_param.detach().cpu().clone()
+    if lat_param is not None:
+      st['lat_param'] = lat_param.detach().cpu().clone()
     torch.save(st, tmp)
     os.replace(tmp, resume_path)
 
@@ -336,7 +374,22 @@ def main(argv=None):
     if shift_param is not None:
       d['shift'] = cell_shift(shift_param.detach()).cpu().clone()
       d['shift_param'] = shift_param.detach().cpu().clone()
+    if lat_param is not None:
+      d['lattice'] = lat_param.detach().cpu().clone()
     return d
+
+  def lattice_stats():
+    """Summary of the learned spacing changes (% of the module spacing) and
+    orientation changes (degrees): spread within each module and module means."""
+    ds, do = lat_param.detach()[:, 0] * 100.0, torch.rad2deg(lat_param.detach()[:, 1])
+    out = dict(lat_s_clamped=float((lat_param.detach()[:, 0].abs() >= LAT_S_MAX - 1e-6).float().mean()))
+    for m in range(pop.n_modules):
+      i = mod_idx == m
+      out[f'lat_s_sd_m{m}'], out[f'lat_o_sd_m{m}'] = float(ds[i].std()), float(do[i].std())
+      out[f'lat_s_mean_m{m}'], out[f'lat_o_mean_m{m}'] = float(ds[i].mean()), float(do[i].mean())
+    out['lat_s_sd'] = float(np.mean([out[f'lat_s_sd_m{m}'] for m in range(pop.n_modules)]))
+    out['lat_o_sd'] = float(np.mean([out[f'lat_o_sd_m{m}'] for m in range(pop.n_modules)]))
+    return {k: round(v, 5) for k, v in out.items()}
 
   def shift_stats():
     """Summary of the learned look-ahead vectors (cm)."""
@@ -356,6 +409,8 @@ def main(argv=None):
   if shift_param is not None:
     cs = cell_shift(shift_param.data)
     pop.set_shift(cs[:, 0], cs[:, 1])
+  if lat_param is not None:
+    pop.set_lattice(lat_param.data)
   obs = env.reset_all()
   state = policy.zero_state(n, dev)
   goal_code = torch.zeros(n, cfg['n_cells'], device=dev)
@@ -381,7 +436,7 @@ def main(argv=None):
 
   def set_lr(lr):
     for i, g in enumerate(opt.param_groups):
-      g['lr'] = lr if i == 0 else (cfg['shift_lr'] if lr > 0 else 0.0)
+      g['lr'] = lr if i == 0 else (code_lrs[i - 1][1] if lr > 0 else 0.0)
 
   def param_checksum():
     with torch.no_grad():
@@ -421,7 +476,7 @@ def main(argv=None):
         roll['pr'].append(prev_reward)
         roll['extra'].append(extra)
         roll['a'].append(a)
-        if shift_param is not None:
+        if learn_code:
           for k_, v_ in (('pos', obs['pos']), ('dir', obs['dir']), ('vel', obs['vel']),
                          ('gpos', g_pos), ('gdir', g_dir), ('gvel', g_vel), ('gval', g_val)):
             roll.setdefault(k_, []).append(v_)
@@ -439,7 +494,7 @@ def main(argv=None):
         if bool(hit.any()):
           g_hit = code_src.goal(info['hit_pos'], info['hit_dir'], info['hit_vel'])
           goal_code = torch.where(hit[:, None], g_hit, goal_code)
-          if shift_param is not None:
+          if learn_code:
             g_pos = torch.where(hit[:, None], info['hit_pos'], g_pos)
             g_dir = torch.where(hit[:, None], info['hit_dir'], g_dir)
             g_vel = torch.where(hit[:, None], info['hit_vel'], g_vel)
@@ -485,14 +540,15 @@ def main(argv=None):
     # run the recurrent core step by step from the window's initial state.
     E = policy.embed(torch.cat(roll['rgb'], 0)).view(T, n, -1)
     codes, goals = roll['code'], roll['goal']
-    if shift_param is not None:
-      # Recompute both codes from the stored states with the look-ahead vectors
-      # as parameters, so the loss gradient reaches them.
-      cs = cell_shift(shift_param)
+    if learn_code:
+      # Recompute both codes from the stored states with the trainable numbers
+      # (look-ahead vectors, spacing and orientation changes) as parameters, so
+      # the loss gradient reaches them.
+      cs = cell_shift(shift_param) if shift_param is not None else None
       codes = code_src(torch.cat(roll['pos']), torch.cat(roll['dir']), torch.cat(roll['vel']),
-                       shift=cs).view(T, n, -1)
+                       shift=cs, lattice=lat_param).view(T, n, -1)
       goals = (code_src.goal(torch.cat(roll['gpos']), torch.cat(roll['gdir']),
-                             torch.cat(roll['gvel']), shift=cs)
+                             torch.cat(roll['gvel']), shift=cs, lattice=lat_param)
                * torch.cat(roll['gval'])[:, None]).view(T, n, -1)
       if (update + 1) % cfg['log_every'] == 0:
         with torch.no_grad():
@@ -524,13 +580,21 @@ def main(argv=None):
       shift_gn = float(shift_param.grad.norm())
       if cfg.get('shift_scramble'):
         shift_param.grad.mul_(torch.randint(0, 2, shift_param.shape, device=dev).float() * 2 - 1)
+    if lat_param is not None:
+      lat_gn = (float(lat_param.grad[:, 0].norm()), float(lat_param.grad[:, 1].norm()))
+      if cfg.get('lattice_scramble'):
+        lat_param.grad.mul_(torch.randint(0, 2, lat_param.shape, device=dev).float() * 2 - 1)
     opt.step()
     if shift_param is not None:
-      # The population reads the new vectors from now on; the remembered goal
-      # code is re-read with them too, so g* always is the code at the stored
-      # goal state under the current look-aheads.
       cs = cell_shift(shift_param.data)
       pop.set_shift(cs[:, 0], cs[:, 1])
+    if lat_param is not None:
+      lat_param.data[:, 0].clamp_(-LAT_S_MAX, LAT_S_MAX)
+      pop.set_lattice(lat_param.data)
+    if learn_code:
+      # The population reads the new values from now on; the remembered goal
+      # code is re-read with them too, so g* always is the code at the stored
+      # goal state under the current look-aheads, spacings and orientations.
       with torch.no_grad():
         goal_code = code_src.goal(g_pos, g_dir, g_vel) * g_val[:, None]
     state = (state[0].detach(), state[1].detach())
@@ -568,6 +632,10 @@ def main(argv=None):
       if shift_param is not None:
         rec.update(shift_stats())
         rec['shift_grad_norm'] = round(shift_gn, 5)
+      if lat_param is not None:
+        rec.update(lattice_stats())
+        rec['lat_s_grad_norm'], rec['lat_o_grad_norm'] = round(lat_gn[0], 5), round(lat_gn[1], 5)
+      if learn_code:
         rec['recode_err'] = round(recode_err, 7)
       print(json.dumps(rec), flush=True)
       metrics_f.write(json.dumps(rec) + '\n')

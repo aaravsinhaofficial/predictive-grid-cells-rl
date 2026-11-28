@@ -11,7 +11,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from code.codes_var import GridPopulation  # noqa: E402
-from code.common import CodeSource, build_population  # noqa: E402
+from code.common import CodeSource, apply_learned_lattice, build_population  # noqa: E402
 
 MEC = dict(pgc_frac=0.33, pgc_shift_dist='tnorm', pgc_shift_dist_args=[0.27, 0.11, 0.02, 0.5])
 
@@ -212,6 +212,136 @@ def test_learnable_shift_matches_stored_shift_and_has_correct_gradient():
                         atol=1e-5)
 
 
+def spread_draws(seed, n, spacing_sd, orient_sd_deg):
+  """The (s, o) of the fixed spread code of a seed (stream [seed, 202] of GridPopulation)."""
+  z = np.random.default_rng([seed, 202]).normal(0.0, 1.0, (n, 2))
+  return torch.tensor(np.stack([np.clip(1.0 + spacing_sd * z[:, 0], 0.5, 1.5) - 1.0,
+                                np.radians(orient_sd_deg) * z[:, 1]], 1), dtype=torch.float32)
+
+
+def test_learnable_lattice_is_the_spread_family_and_has_correct_gradient():
+  pos, d = states(32)
+  g = GridPopulation(seed=4, pgc_frac=0.0)
+  # zero change is the population as built, bit for bit
+  z0 = torch.zeros(g.n_cells, 2, requires_grad=True)
+  out = g.activity(pos, lattice=z0)
+  assert torch.equal(out, g.activity(pos))
+  # the changes of a fixed spread code give the cells of that code (same phases)
+  for sd, deg in ((0.06, 1.0), (0.18, 3.0)):
+    lat = spread_draws(4, g.n_cells, sd, deg)
+    fixed = GridPopulation(seed=4, pgc_frac=0.0, spacing_sd=sd, orient_sd_deg=deg)
+    assert torch.allclose(g.activity(pos, lattice=lat), fixed.activity(pos), atol=2e-4)
+    assert not torch.allclose(g.activity(pos, lattice=lat), g.activity(pos), atol=2e-2)
+  # ... also for predictive cells: the look-ahead stays in metres, the map is scaled and rotated
+  lat = spread_draws(4, g.n_cells, 0.06, 1.0)
+  p = GridPopulation(seed=4, pgc_frac=0.33)
+  assert torch.allclose(p.activity(pos, dir=d, lattice=lat),
+                        GridPopulation(seed=4, pgc_frac=0.33, spacing_sd=0.06, orient_sd_deg=1.0).activity(pos, dir=d),
+                        atol=2e-4)
+  # stored changes are read like passed ones, and None restores the cells as built
+  g.set_lattice(lat)
+  assert torch.equal(g.activity(pos), g.activity(pos, lattice=lat))
+  g.set_lattice(None)
+  assert torch.equal(g.activity(pos), out.detach())
+  # one cell: a larger spacing moves its fields away from the centre, an orientation change turns them
+  n, lam = 8, float(g.spacings[g.module[8]])
+  peak = g.phi[n][None]                                    # a firing-field centre of cell n
+  one = torch.zeros(g.n_cells, 2)
+  one[n] = torch.tensor([0.10, 0.30])
+  rot = torch.tensor([[math.cos(0.30), -math.sin(0.30)], [math.sin(0.30), math.cos(0.30)]])
+  moved = 1.10 * peak @ rot.T
+  assert float(g.activity(moved, lattice=one)[0, n]) > 0.999 and float(g.activity(peak)[0, n]) > 0.999
+  assert float((g.activity(pos, lattice=one) - g.activity(pos)).abs()[:, torch.arange(g.n_cells) != n].max()) == 0.0
+  # gradient against finite differences
+  w = torch.randn(out.shape, generator=torch.Generator().manual_seed(0))
+  (out * w).sum().backward()
+  eps = 1e-3
+  for n in (5, 123, 400):
+    for j in (0, 1):
+      lp, lm = torch.zeros(g.n_cells, 2), torch.zeros(g.n_cells, 2)
+      lp[n, j], lm[n, j] = eps, -eps
+      fd = ((g.activity(pos, lattice=lp) * w).sum() - (g.activity(pos, lattice=lm) * w).sum()) / (2 * eps)
+      assert abs(float(fd) - float(z0.grad[n, j])) < 2e-2 * max(1.0, abs(float(fd)))
+
+
+def test_code_source_and_checkpoints_carry_the_learned_lattice():
+  cfg = dict(n_cells=512, n_modules=4, spacing_min=0.4, spacing_ratio=1.42, pgc_frac=0.0, pgc_shift=0.2,
+             pgc_shift_mode='space', pgc_tau=0.5, pgc_shift_jitter=0.0, sharpness=2.0, code_seed=3,
+             code_mode='full', arena_half=1.25, v_max=0.35)
+  pop = build_population(cfg, 'cpu')
+  src = CodeSource(cfg, pop, 'cpu')
+  pos, d = states(8)
+  lat = (0.05 * torch.randn(512, 2, generator=torch.Generator().manual_seed(1))).requires_grad_(True)
+  a, g = src(pos, d, d * 0.3, lattice=lat), src.goal(pos, d, d * 0.3, lattice=lat)
+  (a.sum() + g.sum()).backward()
+  assert lat.grad.abs().sum() > 0 and not torch.allclose(a, src(pos, d, d * 0.3), atol=1e-3)
+  # a checkpoint ('lattice') or a resume state ('lat_param') sets the population
+  for key in ('lattice', 'lat_param'):
+    pop2 = apply_learned_lattice(build_population(cfg, 'cpu'), dict(cfg, learn_lattice=1), {key: lat.detach()})
+    assert torch.allclose(CodeSource(cfg, pop2, 'cpu')(pos, d, d * 0.3), a.detach(), atol=1e-6)
+  # a run that trained them is never tested with the cells as built
+  with pytest.raises(SystemExit):
+    apply_learned_lattice(build_population(cfg, 'cpu'), dict(cfg, learn_lattice=1), {}, 'run')
+  assert apply_learned_lattice(build_population(cfg, 'cpu'), cfg, {}).lattice is None
+
+
+def test_training_with_a_learnable_lattice_moves_it_saves_it_and_resumes(tmp_path):
+  """Three short runs on the CPU: trained, sign-scrambled, and the trained one interrupted and resumed."""
+  import json
+  from code import evaluate, train
+  # a large goal zone and a forward bias, so that goals are found in these few steps and the remembered goal
+  # code (its stored state, its recomputation in the update, its re-reading after the step) is exercised
+  base = ['--cond', 'gc100', '--policy', 'ff', '--vision', 'heading_only', '--seed', '1', '--n_envs', '4',
+          '--rollout', '20', '--episode_len', '60', '--device', 'cpu', '--encoder_norm', 'layernorm',
+          '--lr', '3e-4', '--rms_eps', '1e-5', '--log_every', '2', '--resume_every', '4',
+          '--goal_radius', '1.2', '--forward_bias', '3.0',
+          '--learn_lattice', '1', '--lattice_lr', '1e-3']
+  per_update = 4 * 20 * 4
+  a = str(tmp_path / 'a')
+  train.main(base + ['--out', a, '--frames', str(12 * per_update)])
+  ck = torch.load(os.path.join(a, 'ckpt_final.pt'), map_location='cpu')
+  lat = ck['lattice']
+  assert lat.shape == (512, 2) and float(lat.abs().max()) > 1e-3 and float(lat[:, 0].abs().max()) <= 0.5
+  rows = [json.loads(line) for line in open(os.path.join(a, 'metrics.jsonl'))]
+  assert all(r['recode_err'] < 1e-5 for r in rows) and rows[-1]['lat_s_sd'] > 0 and rows[-1]['lat_o_sd'] > 0
+  assert rows[-1]['lat_s_grad_norm'] > 0 and rows[-1]['lat_o_grad_norm'] > 0
+  with open(os.path.join(a, 'episodes.csv')) as f:      # goals were reached, so the goal code was in use
+    assert sum(int(line.split(',')[4]) for line in list(f)[1:]) > 0
+  # very large steps: the spacing change stops at +-0.5 and the run stays consistent
+  e = str(tmp_path / 'e')
+  train.main([x if x != '1e-3' else '0.05' for x in base] + ['--out', e, '--frames', str(6 * per_update)])
+  lat_e = torch.load(os.path.join(e, 'ckpt_final.pt'), map_location='cpu')['lattice']
+  rows_e = [json.loads(line) for line in open(os.path.join(e, 'metrics.jsonl'))]
+  assert float(lat_e[:, 0].abs().max()) == 0.5 and rows_e[-1]['lat_s_clamped'] > 0
+  assert all(r['recode_err'] < 1e-5 for r in rows_e)
+  # without a code there is nothing to train
+  with pytest.raises(SystemExit):
+    train.main(['--cond', 'none', '--learn_lattice', '1', '--out', str(tmp_path / 'n'), '--frames', '320',
+                '--n_envs', '4', '--rollout', '20', '--device', 'cpu'])
+  # an interrupted run goes on from the stored numbers (a resumed run restarts its episodes, so it is not the
+  # same run step for step): one more update moves every number by at most lr / sqrt(1 - alpha) = 10 lr
+  st = torch.load(os.path.join(a, 'resume.pt'), map_location='cpu')
+  assert torch.equal(st['lat_param'], lat) and len(st['opt']['param_groups']) == 2
+  train.main(base + ['--out', a, '--frames', str(13 * per_update), '--resume'])
+  lat13 = torch.load(os.path.join(a, 'ckpt_final.pt'), map_location='cpu')['lattice']
+  assert float((lat13 - lat).abs().max()) <= 10 * 1e-3 + 1e-6 < float(lat.abs().max()) / 2
+  assert not torch.equal(lat13, lat)
+  # the noise control takes steps of the same size in other directions
+  c = str(tmp_path / 'c')
+  train.main(base + ['--out', c, '--frames', str(12 * per_update), '--lattice_scramble', '1'])
+  lat_c = torch.load(os.path.join(c, 'ckpt_final.pt'), map_location='cpu')['lattice']
+  assert not torch.allclose(lat_c, lat, atol=1e-4) and float(lat_c.abs().max()) > 1e-3
+  # the final test reads the trained cells
+  evaluate.main(['--run', a, '--episodes', '4', '--n_envs', '4', '--device', 'cpu'])
+  assert os.path.exists(os.path.join(a, 'eval', 'intact@' + str(13 * per_update) + 'f_4ep.json'))
+  # an old run cannot be resumed with the option switched on
+  cfg = json.load(open(os.path.join(a, 'config.json')))
+  old = {k: v for k, v in cfg.items() if not k.startswith(('learn_lattice', 'lattice_lr', 'lattice_scramble'))}
+  json.dump(old, open(os.path.join(a, 'config.json'), 'w'))
+  with pytest.raises(SystemExit):
+    train.check_resume_config(cfg, os.path.join(a, 'config.json'))
+
+
 def test_code_source_passes_learnable_shift_and_cfg_builds_variants():
   cfg = dict(n_cells=512, n_modules=4, spacing_min=0.4, spacing_ratio=1.42, pgc_frac=0.33, pgc_shift=0.2,
              pgc_shift_mode='space', pgc_tau=0.5, pgc_shift_jitter=0.0, sharpness=2.0, code_seed=3,
@@ -266,7 +396,7 @@ def test_old_run_cannot_be_resumed_with_a_variation_switched_on(tmp_path):
   json.dump(stored, open(tmp_path / 'config.json', 'w'))
   check_resume_config(dict(cfg), str(tmp_path / 'config.json'))            # unchanged: accepted
   for k, v in (('field_jitter', 0.06), ('spacing_sd', 0.06), ('lattice_shear', 0.13), ('learn_shift', 1),
-               ('pgc_shift_angle', 90.0)):
+               ('pgc_shift_angle', 90.0), ('learn_lattice', 1)):
     with pytest.raises(SystemExit):
       check_resume_config(dict(cfg, **{k: v}), str(tmp_path / 'config.json'))
 

@@ -26,7 +26,8 @@ import torch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
-from code.common import CodeSource, build_env, build_policy, build_population, extra_from_obs  # noqa: E402
+from code.common import (CodeSource, apply_learned_lattice, build_env, build_policy,  # noqa: E402
+                         build_population, extra_from_obs)
 from code.env import ROOMS  # noqa: E402
 
 
@@ -50,6 +51,7 @@ def evaluate(run, episodes=200, n_envs=32, seed=424242, device='cuda:0'):
     raise SystemExit(f'{run}: rebuilt cells differ from the cells the run was trained with')
   if 'shift' in ck:
     pop.set_shift(ck['shift'][:, 0], ck['shift'][:, 1])
+  apply_learned_lattice(pop, cfg, ck, run)
   torch.manual_seed(cfg['seed'])
   policy = build_policy(cfg, dev)
   policy.load_state_dict(ck['policy'])

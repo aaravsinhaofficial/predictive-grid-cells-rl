@@ -39,6 +39,12 @@ one thing changed. Names:
     lzero    start at 0 cm          lu20    start at 20 cm
     lzeroX / lu20X   the same with the sign of the look-ahead gradient
                      scrambled (how far noise alone moves them)
+  trainable spacing and orientation (two numbers per cell, trained with the
+  policy; start: the regular grid gc100)
+    lgrid    every cell's spacing and orientation are trained, learning rate 1e-4
+    lgridX   the same with the sign of their gradient scrambled (noise only)
+    lgrid3 / lgrid3X   the same two with three times larger steps (learning
+                       rate 3e-4, the learning rate of the policy itself)
 
 Blocks (one cloud fleet each):
   oc    open room, core codes, 600 M frames, 8 seeds
@@ -53,6 +59,9 @@ Follow-on blocks, added after the planned 300 M readout of block os (not in the 
   ox    the os runs continued from 300 M to 600 M frames
   dx    gcvar3 and mecreal in the door room, 600 M frames, 8 seeds
   lx    gcvar3 and mecreal in the LSTM agents on the mixture, 500 M frames, 8 seeds
+Added on 28 November after the first write-up (plan: PLAN.md, "Trainable spacing and orientation"):
+  tg    trainable spacing and orientation at two step sizes, open room, 600 M frames, 8 seeds each
+        (+ 8 noise controls each)
 Agent arm 'ffb' (all blocks but lstm): feed-forward policy whose image shows the
 heading only, so the code is its only source of position.
 
@@ -93,7 +102,13 @@ CODES = {
     'lu20': ('pgc33', ['--learn_shift', '2', '--shift_lr', '1e-4']),
     'lzeroX': ('pgc33', ['--pgc_shift', '0.0', '--learn_shift', '2', '--shift_lr', '1e-4', '--shift_scramble', '1']),
     'lu20X': ('pgc33', ['--learn_shift', '2', '--shift_lr', '1e-4', '--shift_scramble', '1']),
+    'lgrid': ('gc100', ['--learn_lattice', '1', '--lattice_lr', '1e-4']),
+    'lgridX': ('gc100', ['--learn_lattice', '1', '--lattice_lr', '1e-4', '--lattice_scramble', '1']),
+    'lgrid3': ('gc100', ['--learn_lattice', '1', '--lattice_lr', '3e-4']),
+    'lgrid3X': ('gc100', ['--learn_lattice', '1', '--lattice_lr', '3e-4', '--lattice_scramble', '1']),
 }
+# trainable spacing and orientation: (trained, its noise control, learning rate)
+TRAINED_GRID = (('lgrid', 'lgridX', 1e-4), ('lgrid3', 'lgrid3X', 3e-4))
 OPEN_CORE = ('gc100', 'u20', 'prop10', 'prop27', 'mec', 'gard', 'rand', 'side')
 OPEN_SCREEN = ('two', 'lr30', 'p100', 'gcvar', 'gcvar3', 'gcshear', 'gcjit', 'mecreal', 'm1', 'm1var')
 DOOR_CORE = ('gc100', 'u20', 'prop10', 'mec', 'gard', 'rand')
@@ -108,6 +123,8 @@ LABEL = {
     'gcvar': 'spacing and orientation spread', 'gcvar3': 'spread × 3', 'gcshear': 'sheared lattice',
     'gcjit': 'moved fields', 'mecreal': 'Ouchi & Fujisawa + all three',
     'm1': 'one module', 'm1var': 'one module + spread', 'none': 'no code',
+    'lgrid': 'trained spacing and orientation', 'lgridX': 'the same, noise only',
+    'lgrid3': 'trained, steps × 3', 'lgrid3X': 'steps × 3, noise only',
 }
 
 
@@ -146,6 +163,9 @@ def block(name):
     runs = [run(c, 'door', s, 600 * M) for s in S8 for c in FOLLOW_CODES]
   elif name == 'lx':      # the same two codes in the LSTM agents on the room mixture
     runs = [run(c, 'mix', s, 500 * M, arm='lstm') for s in S8 for c in FOLLOW_CODES]
+  # ---- added on 28 November after the first write-up (PLAN.md, "Trainable spacing and orientation")
+  elif name == 'tg':
+    runs = [run(c, 'open', s, 600 * M) for s in S8 for pair in TRAINED_GRID for c in pair[:2]]
   else:
     raise ValueError(name)
   return runs
@@ -153,7 +173,7 @@ def block(name):
 
 def main():
   ap = argparse.ArgumentParser()
-  ap.add_argument('block', choices=['oc', 'os', 'dr', 'tr', 'lstm', 'trl', 'ox', 'dx', 'lx'])
+  ap.add_argument('block', choices=['oc', 'os', 'dr', 'tr', 'lstm', 'trl', 'ox', 'dx', 'lx', 'tg'])
   ap.add_argument('--out', required=True)
   args = ap.parse_args()
   runs = block(args.block)

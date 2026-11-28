@@ -47,6 +47,7 @@ EXPERIMENT_KEYS = (
     'pgc_shift_dist', 'pgc_shift_dist_args', 'pgc_shift_angle', 'pgc_shift_angle_alt',
     'spacing_sd', 'orient_sd_deg',
     'lattice_ellip', 'lattice_shear', 'field_jitter', 'learn_shift', 'shift_lr', 'shift_scramble',
+    'learn_lattice', 'lattice_lr', 'lattice_scramble',
     'arena_half', 'episode_len', 'action_repeat', 'v_max', 'rot_max', 'goal_radius',
     'vision', 'img_noise', 'randomize_textures', 'policy', 'conv_arch', 'nh',
     'encoder_norm', 'forward_bias', 'seed', 'n_envs', 'rollout', 'gamma', 'lr',
@@ -218,6 +219,19 @@ def build_population(cfg, device):
       pgc_shift_frac=cfg.get('pgc_shift_frac', 0.5), cell_type=cfg.get('cell_type', 'grid'))
 
 
+def apply_learned_lattice(pop, cfg, ck, where=''):
+  """Give the population the spacing and orientation changes a run has learned
+  (train.py --learn_lattice): 'lattice' in a checkpoint, 'lat_param' in a resume
+  state. A run that trained them must never be tested with the cells as built."""
+  lat = ck.get('lattice', ck.get('lat_param'))
+  if lat is not None:
+    pop.set_lattice(lat)
+  elif cfg.get('learn_lattice'):
+    raise SystemExit(f'{where}: the run trained its spacings and orientations (learn_lattice) but the '
+                     f'checkpoint holds none')
+  return pop
+
+
 def build_env(cfg, n, seed, device, stagger=True, paired=False, rooms='cfg'):
   """rooms='cfg' takes the run's own setting; pass a room list (or None for
   the familiar room) to test a run somewhere else."""
@@ -362,23 +376,25 @@ class CodeSource:
     d = torch.stack([torch.cos(ang), torch.sin(ang)], 1)
     return pos, d, d * self.cfg['v_max']
 
-  def _code(self, pos, dir, vel, shift_scale, shift=None):
+  def _code(self, pos, dir, vel, shift_scale, shift=None, lattice=None):
     if self.none:
       return torch.zeros(pos.shape[0], self.n_code, device=self.device)
-    if shift is None:
-      g = self.pop.activity(pos, dir=dir, vel=vel, shift_scale=shift_scale)
-    else:      # learnable look-ahead vectors [N,2] (may require grad)
-      g = self.pop.activity(pos, dir=dir, vel=vel, shift_scale=shift_scale, shift=shift)
+    kw = {}
+    if shift is not None:        # learnable look-ahead vectors [N,2] (may require grad)
+      kw['shift'] = shift
+    if lattice is not None:      # learnable spacing and orientation changes [N,2] (may require grad)
+      kw['lattice'] = lattice
+    g = self.pop.activity(pos, dir=dir, vel=vel, shift_scale=shift_scale, **kw)
     return g * self.mask[None]
 
-  def __call__(self, pos, dir, vel, shift=None):
+  def __call__(self, pos, dir, vel, shift=None, lattice=None):
     if self.no_current:
       return torch.zeros(pos.shape[0], self.n_code, device=self.device)
     if self.shuffled_current:
       pos, dir, vel = self._random_state(pos.shape[0])
-    return self._code(pos, dir, vel, self.shift_scale, shift)
+    return self._code(pos, dir, vel, self.shift_scale, shift, lattice)
 
-  def goal(self, pos, dir, vel, shift=None):
+  def goal(self, pos, dir, vel, shift=None, lattice=None):
     if self.no_goal:
       return torch.zeros(pos.shape[0], self.n_code, device=self.device)
     if self.fake_goal:
@@ -387,4 +403,4 @@ class CodeSource:
       pos = pos + self.goal_lookahead * dir
     elif self.goal_lookahead_tau is not None:
       pos = pos + self.goal_lookahead_tau * vel
-    return self._code(pos, dir, vel, self.goal_shift_scale, shift)
+    return self._code(pos, dir, vel, self.goal_shift_scale, shift, lattice)

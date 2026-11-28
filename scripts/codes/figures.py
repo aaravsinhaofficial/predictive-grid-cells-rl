@@ -3,7 +3,7 @@
 Reads results/code_variations/summary.json and data/*.csv (written by
 scripts/codes/analyse.py) and writes results/code_variations/figures/*.png and .svg.
 
-  python -m scripts.codes.figures [--only codes,recorded,rooms,inputs,open,door,lattice,curves,learned,lstm,free]
+  python -m scripts.codes.figures [--only codes,recorded,rooms,inputs,open,door,lattice,curves,learned,trained,lstm]
 """
 import argparse
 import csv
@@ -462,6 +462,184 @@ def fig_learned(S):
   save(fig, 'learned_lookaheads')
 
 
+# ------------------------------------ 7b. trainable spacing and orientation
+# Teal: trained. Grey and dashed: its noise control. Lighter: small steps. Darker: steps three times larger.
+TG = dict(lgrid=('#3fbfa6', 'trained,\nsmall steps', '-'), lgridX=('#aeaca6', 'noise only,\nsmall steps', (0, (4, 2))),
+          lgrid3=('#00705b', 'trained,\nlarge steps', '-'), lgrid3X=('#6b6964', 'noise only,\nlarge steps', (0, (4, 2))))
+TG_ORDER = ('lgridX', 'lgrid', 'lgrid3X', 'lgrid3')
+
+
+def spread_labels(ax, ends, x, top, line=0.056):
+  """Names at the right end of the lines, kept apart when two lines end close together: every name gets the
+  height of its text (line = height of one text line as a fraction of the axis), and a stack that would
+  leave the axis at the top is moved down as a whole."""
+  ends = sorted(ends, key=lambda e: e[0])
+  h = [(e[1].count('\n') + 1) * line * top for e in ends]
+  ypos = []
+  for i, e in enumerate(ends):
+    ypos.append(max(e[0], h[i] / 2) if i == 0 else max(e[0], ypos[-1] + (h[i - 1] + h[i]) / 2))
+  over = (ypos[-1] + h[-1] / 2) - top * 1.04 if ypos else 0.0
+  if over > 0:      # push the stack down, from the top, without crossing below the first name's floor
+    ypos[-1] -= over
+    for i in range(len(ypos) - 2, -1, -1):
+      ypos[i] = min(ypos[i], ypos[i + 1] - (h[i] + h[i + 1]) / 2)
+  for y, e in zip(ypos, ends):      # a short piece of the line itself in front of its name
+    ax.plot([x, x + 0.055 * x], [y, y], color=e[2], ls=e[3], lw=2.0, solid_capstyle='butt', clip_on=False)
+    ax.text(x + 0.075 * x, y, e[1], ha='left', va='center', fontsize=9, color=INK, linespacing=0.92)
+  return ypos
+
+
+def fig_trained_lattice(S):
+  """Block tg. Top: the spread within a module over training, trained against the noise control, for the two
+  step sizes. Bottom: the score over training, and the score of every agent against the spread it reached."""
+  path = os.path.join(OUT, 'data', 'learned_lattice.csv')
+  rows = read_csv('learned_lattice.csv') if os.path.exists(path) else []
+  if not rows:
+    print('no runs with trainable spacing and orientation yet')
+    return
+  DARK, DARKER = '#0f4a96', '#082a57'
+  traj = {}
+  for r in rows:
+    traj.setdefault(r['code'], {}).setdefault(r['seed'], []).append(
+        (float(r['frames_M']), float(r['spacing_sd_percent']), float(r['orientation_sd_deg'])))
+  codes = [c for c in TG_ORDER if c in traj]
+  fig, axes = plt.subplots(2, 2, figsize=(10.2, 7.4), gridspec_kw=dict(hspace=0.36, wspace=0.34))
+  xmax = max(t[-1][0] for v in traj.values() for t in v.values())
+  ticks = [x for x in (0, 100, 200, 300, 400, 500, 600) if x <= xmax + 1]
+  for ax, col, ylab, ref, unit in ((axes[0, 0], 1, 'spread of spacing within a module\n(% of the module spacing)', 6.0, ' %'),
+                                   (axes[0, 1], 2, 'spread of orientation within a module\n(degrees)', 1.0, '°')):
+    top = max([t[-1][col] for v in traj.values() for t in v.values()] + [ref * 1.12])
+    ends = []
+    for code in codes:
+      colr, name, ls = TG[code]
+      for t in traj[code].values():
+        a = np.array(t)
+        ax.plot(a[:, 0], a[:, col], color=colr, lw=0.8, alpha=0.45)
+      # mean over the runs that have reached each point (at least three of them)
+      grid = np.linspace(0, max(t[-1][0] for t in traj[code].values()), 160)
+      vals = np.array([np.where(grid <= t[-1][0] + 1e-9, np.interp(grid, np.array(t)[:, 0], np.array(t)[:, col]), np.nan)
+                       for t in traj[code].values()])
+      ok = (~np.isnan(vals)).sum(0) >= min(3, len(vals))
+      mean = np.nanmean(vals[:, ok], 0)
+      ax.plot(grid[ok], mean, color=colr, lw=2.3, ls=ls, solid_capstyle='round')
+      ends.append([float(mean[-1]), name, colr, ls])
+    ypos = spread_labels(ax, ends, xmax * 1.03, top)
+    shown = [k for k in (1, 3) if ref * k <= top * 1.02]
+    for k in shown:
+      ax.plot([0, xmax], [ref * k] * 2, color=INK2, lw=0.8, ls=(0, (1, 2)), zorder=0)
+    note = f'dotted: a recorded module ({ref:g}{unit})' + (f'\nand three times that ({3 * ref:g}{unit})' if 3 in shown else '')
+    ax.text(0.03, 0.985, note, transform=ax.transAxes, ha='left', va='top', fontsize=8.5, color=INK2, linespacing=1.0)
+    ax.set_xlim(0, xmax * 1.48)
+    ax.set_xticks(ticks)
+    ax.set_ylim(0, max(top, max(ypos or [0])) * 1.16)
+    ax.set_xlabel('training frames (million)')
+    ax.set_ylabel(ylab)
+    ax.grid(axis='y', color=GRID, lw=0.6)
+    ax.set_axisbelow(True)
+  # ---- score over training: fixed codes in blue (darker = more spread), the four arms as above
+  ax = axes[1, 0]
+  fixed = [('gc100', BLUE, 'regular grid'), ('gcvar', DARK, 'fixed spread'), ('gcvar3', DARKER, 'fixed spread × 3')]
+  lines = fixed + [(c, TG[c][0], TG[c][1]) for c in codes]
+  data = curves_by(read_csv('curves.csv'), 'open', 'ffb', [c for c, _, _ in lines])
+  ymax = max([max(d.values()) for v in data.values() for d in v.values()] or [1.0])
+  ends = []
+  for c, colr, lab_ in lines:
+    if c not in data:
+      continue
+    xs = sorted(set.union(*[set(v) for v in data[c].values()]))
+    x, m = [], []
+    for xx in xs:
+      v = [d[xx] for d in data[c].values() if xx in d]
+      if len(v) >= min(3, len(data[c])):
+        x.append(xx - 5)
+        m.append(np.mean(v))
+    if x:
+      ax.plot(x, m, color=colr, lw=2.0, ls=TG[c][2] if c in TG else '-', solid_capstyle='round')
+      ends.append([float(m[-1]), lab_, colr, TG[c][2] if c in TG else '-'])
+  ypos = spread_labels(ax, ends, xmax * 1.03, ymax)
+  ax.set_xlim(0, xmax * 1.55)
+  ax.set_xticks(ticks)
+  ax.set_ylim(0, max(ymax, max(ypos or [0])) * 1.06)
+  ax.set_xlabel('training frames (million)')
+  ax.set_ylabel('score')
+  ax.grid(axis='y', color=GRID, lw=0.6)
+  ax.set_axisbelow(True)
+  # ---- score of every agent against the spread it reached (spacing and orientation together)
+  ax = axes[1, 1]
+  T = S.get('lattice') or {}
+  marks = sorted([m for m in T.get('scores', {}).get('open', {})], key=int)
+  if marks:
+    mark = marks[-1]
+    sc, sp = T['scores']['open'][mark], T['spread']['open'][mark]['codes']
+    fx, fy = [], []
+    for ref, colr, _ in fixed:
+      if ref in sc.get('fixed', {}):
+        v = list(sc['fixed'][ref]['seeds'].values())
+        x0 = T['fixed_spread'][ref]['both']
+        ax.scatter(np.full(len(v), x0), v, s=16, color=colr, alpha=0.55, lw=0, zorder=2)
+        fx.append(x0)
+        fy.append(sc['fixed'][ref]['mean'])
+    if len(fx) > 1:
+      ax.plot(fx, fy, color=BLUE, lw=1.4, zorder=1)
+    for code in codes:
+      if code in sc['codes'] and code in sp:
+        colr, _, ls = TG[code]
+        seeds = sorted(set(sc['codes'][code]['seeds']) & set(sp[code]['both']['seeds']))
+        xs = [sp[code]['both']['seeds'][k] for k in seeds]
+        ys = [sc['codes'][code]['seeds'][k] for k in seeds]
+        trained = not code.endswith('X')
+        ax.scatter(xs, ys, s=30, facecolors=colr if trained else 'white', edgecolors=colr, linewidths=1.4, zorder=3)
+    handles = [plt.Line2D([], [], marker='o', ls='', ms=5, color=BLUE, alpha=0.7, label='fixed codes (line: their average)')]
+    handles += [plt.Line2D([], [], marker='o', ls='', ms=5.5, markerfacecolor=TG[c][0] if not c.endswith('X') else 'white',
+                           markeredgecolor=TG[c][0], markeredgewidth=1.4, label=TG[c][1].replace('\n', ' ')) for c in codes]
+    ax.legend(handles=handles, fontsize=8.5, loc='lower right', handletextpad=0.2, borderaxespad=0.3, labelspacing=0.3)
+    ax.set_xlim(left=-0.8)
+    ax.set_ylim(bottom=0)
+    ax.set_xlabel('spread at the end of training\n(cm that a field 1 m from the centre is moved)')
+    ax.set_ylabel(f'score at {mark} million frames')
+    ax.grid(axis='y', color=GRID, lw=0.6)
+    ax.set_axisbelow(True)
+  else:
+    ax.axis('off')
+  for ax, title in ((axes[0, 0], 'spacing'), (axes[0, 1], 'orientation'), (axes[1, 0], 'score during training'),
+                    (axes[1, 1], 'score against spread, one dot per agent')):
+    if ax.axison:
+      ax.set_title(title, fontsize=11, color=INK, loc='left')
+  save(fig, 'trained_lattice')
+
+
+def fig_trained_cells(S):
+  """Where every cell of the final networks ended: spacing change against orientation change, per step size."""
+  cpath = os.path.join(OUT, 'data', 'learned_lattice_cells.json')
+  if not os.path.exists(cpath):
+    return
+  cells = json.load(open(cpath))
+  pairs = [(tr, ct) for tr, ct in (('lgrid', 'lgridX'), ('lgrid3', 'lgrid3X'))
+           if any(v['code'] in (tr, ct) for v in cells['runs'].values())]
+  if not pairs:
+    return
+  fig, axes = plt.subplots(1, len(pairs), figsize=(4.9 * len(pairs), 4.3), squeeze=False, gridspec_kw=dict(wspace=0.32))
+  for ax, (tr, ct) in zip(axes[0], pairs):
+    lim_s = lim_o = 1e-6
+    for code in (tr, ct):
+      xs = np.concatenate([v['s'] for v in cells['runs'].values() if v['code'] == code] or [np.zeros(0)])
+      ys = np.concatenate([v['o'] for v in cells['runs'].values() if v['code'] == code] or [np.zeros(0)])
+      if len(xs):
+        ax.scatter(xs, ys, s=3.0, color=TG[code][0], alpha=0.30 if code == tr else 0.55, lw=0, rasterized=True)
+        lim_s, lim_o = max(lim_s, np.percentile(np.abs(xs), 99.7)), max(lim_o, np.percentile(np.abs(ys), 99.7))
+    ax.set_xlim(-1.1 * lim_s, 1.1 * lim_s)
+    ax.set_ylim(-1.1 * lim_o, 1.1 * lim_o)
+    ax.axhline(0, color=GRID, lw=0.8, zorder=0)
+    ax.axvline(0, color=GRID, lw=0.8, zorder=0)
+    ax.set_xlabel('change of spacing (% of the module spacing)')
+    ax.set_ylabel('change of orientation (degrees)')
+    ax.set_title('small steps' if tr == 'lgrid' else 'steps three times larger', fontsize=11, color=INK, loc='left')
+    handles = [plt.Line2D([], [], marker='o', ls='', ms=5, color=TG[c][0], label=lab_) for c, lab_ in ((tr, 'trained'), (ct, 'noise only'))
+               if any(v['code'] == c for v in cells['runs'].values())]
+    ax.legend(handles=handles, fontsize=9, loc='upper right', handletextpad=0.2, borderaxespad=0.2)
+  save(fig, 'trained_lattice_cells')
+
+
 # ------------------------------------------------------- 8. LSTM agents
 def fig_lstm(S):
   rows = read_csv('curves.csv')
@@ -510,7 +688,7 @@ def fig_lstm(S):
 
 def main():
   ap = argparse.ArgumentParser()
-  ap.add_argument('--only', default='codes,recorded,rooms,inputs,open,door,lattice,curves,learned,lstm')
+  ap.add_argument('--only', default='codes,recorded,rooms,inputs,open,door,lattice,curves,learned,trained,lstm')
   ap.add_argument('--open_mark', type=int, default=None)
   ap.add_argument('--screen_mark', type=int, default=None)
   ap.add_argument('--dir', default=None, help='read summary.json and data/ from here and write figures/ here')
@@ -550,6 +728,9 @@ def main():
     fig_spread_curves(S)
   if 'learned' in only:
     fig_learned(S)
+  if 'trained' in only:
+    fig_trained_lattice(S)
+    fig_trained_cells(S)
   if 'lstm' in only:
     fig_lstm(S)
 

@@ -7,6 +7,8 @@
                                   written by scripts.room.eval_rooms)
   data/free_lookaheads.json       the per-cell look-ahead vectors learned by the six local runs with a
                                   free (forward, sideways) vector per cell (runs_codes/free)
+  data/learned_lattice_cells.json the spacing and orientation change of every cell at the end of the runs
+                                  with trainable spacing and orientation (runs_codes/tg, final networks)
 
   python -m scripts.codes.extras
 """
@@ -22,6 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, ROOT)
 from code.env import CHANGED, HELDOUT_LAYOUTS  # noqa: E402
 from scripts.codes.analyse import group_mean, paired, read_metrics  # noqa: E402
+from scripts.codes.matrix import TRAINED_GRID  # noqa: E402
 
 OUT = os.path.join(ROOT, 'results', 'code_variations', 'data')
 SPACINGS_CM = [40.0, 56.8, 80.656, 114.53]
@@ -122,8 +125,59 @@ def free():
                     for k, v in out.items()})
 
 
+def lattice_cells():
+  """Spacing change (% of the module spacing) and orientation change (degrees) of every cell in the final
+  network of each run of block tg, with the spread per module and how the spread is shared among the cells."""
+  import torch
+  out = {}
+  for d in sorted(glob.glob(os.path.join(ROOT, 'runs_codes', 'tg', 'lgrid*_ffb_s*'))):
+    ck = os.path.join(d, 'ckpt_final.pt')
+    if not os.path.exists(ck):
+      continue
+    st = torch.load(ck, map_location='cpu')
+    if 'lattice' not in st:
+      continue
+    lat = st['lattice'].numpy().astype(float)
+    ds, do = lat[:, 0] * 100.0, np.degrees(lat[:, 1])
+    mod = np.arange(len(ds)) % 4
+    m = re.match(r'^([A-Za-z0-9]+)_(open|door)_ffb_s(\d+)$', os.path.basename(d))
+    # distance moved in the plane of (spacing change, orientation change in radians): the two are in units
+    # in which one step moves a firing field by the same distance
+    r = np.hypot(lat[:, 0] - np.array([lat[mod == k, 0].mean() for k in range(4)])[mod],
+                 lat[:, 1] - np.array([lat[mod == k, 1].mean() for k in range(4)])[mod])
+    top = np.sort(r ** 2)[::-1]
+    out[os.path.basename(d)] = dict(
+        code=m[1], room=m[2], seed=int(m[3]), frames=int(st.get('frames', 0)),
+        s_sd=float(np.mean([ds[mod == k].std(ddof=1) for k in range(4)])),
+        o_sd=float(np.mean([do[mod == k].std(ddof=1) for k in range(4)])),
+        s_sd_by_module=[float(ds[mod == k].std(ddof=1)) for k in range(4)],
+        o_sd_by_module=[float(do[mod == k].std(ddof=1)) for k in range(4)],
+        s_mean_by_module=[float(ds[mod == k].mean()) for k in range(4)],
+        o_mean_by_module=[float(do[mod == k].mean()) for k in range(4)],
+        # spacing spread over orientation spread, both as field displacement (1 = the same in both)
+        aspect=float(np.mean([lat[mod == k, 0].std(ddof=1) / max(lat[mod == k, 1].std(ddof=1), 1e-12) for k in range(4)])),
+        corr_s_o=float(np.corrcoef(lat[:, 0], lat[:, 1])[0, 1]),
+        top10_share=float(top[:len(top) // 10].sum() / max(top.sum(), 1e-30)),      # share of the variance in the 10 % of cells that moved most
+        s=[round(float(x), 3) for x in ds], o=[round(float(x), 4) for x in do])
+  if not out:
+    return
+  S = dict(runs=out, codes={})
+  for code in sorted({v['code'] for v in out.values()}):
+    S['codes'][code] = {k: group_mean({v['seed']: v[k] for v in out.values() if v['code'] == code})
+                        for k in ('s_sd', 'o_sd', 'aspect', 'corr_s_o', 'top10_share')}
+  S['trained_minus_control'] = {}
+  for tr, ct, _ in TRAINED_GRID:
+    if tr in S['codes'] and ct in S['codes']:
+      S['trained_minus_control'][tr] = {k: paired({v['seed']: v[k] for v in out.values() if v['code'] == tr},
+                                                  {v['seed']: v[k] for v in out.values() if v['code'] == ct})
+                                        for k in ('s_sd', 'o_sd', 'aspect', 'top10_share')}
+  json.dump(S, open(os.path.join(OUT, 'learned_lattice_cells.json'), 'w'))
+  print('trained lattice, cells:', {c: {k: round(g['mean'], 3) for k, g in v.items()} for c, v in S['codes'].items()})
+
+
 if __name__ == '__main__':
   os.makedirs(OUT, exist_ok=True)
   door()
   lstm_rooms()
   free()
+  lattice_cells()

@@ -164,7 +164,7 @@ So of the two sets of recorded look-aheads, the long ones of Ouchi & Fujisawa ar
 
 **Fixed codes.** Sections 1 and 3 to 6 compare codes that do not change during training. They point to two properties.
 
-- **Each cell's spacing and orientation.** Spread gave the largest gain, and more spread gave more. We would train this next. We have not yet.
+- **Each cell's spacing and orientation.** Spread gave the largest gain, and more spread gave more.{{' We would train this next. We have not yet.' if not tg_done() and not tg_running() else ''}}{{' This is training now, at two step sizes with 8 agents each. The results will be added here.' if tg_running() else ''}}
 - **How far each module looks ahead.** In the open room about 20 cm does better than under 10 cm. The goal is a circle of 30 cm radius, so the best look-ahead may depend on the size of the goal.
 
 Shear, moved fields and the distribution of look-aheads are not worth training.
@@ -188,6 +188,28 @@ We also gave each of the 512 cells its own look-ahead in any direction (2 agents
 ![learned](figures/learned_lookaheads.png)
 
 *Figure 10. The four look-aheads during training, in the agents without memory. One column per module. Top row: open room. Bottom row: door room. One line per agent. Blue: start at 0 cm. Orange: start at 20 cm. Grey: control runs that learn from a scrambled signal. Dotted line: 10 % of the module's spacing. Dashed line: 27 %.*
+<!--IF tg_done()-->
+
+**Training each cell's spacing and orientation.** The code starts as the regular grid. Each of the 512 cells has two numbers that training can change: its spacing and its orientation. They are trained along with the agent, like the look-aheads. We used two step sizes, because the step size sets how far a number can move during a run. Each has a control in which every step goes in a random direction, so its cells drift apart by chance. Open room, 600 million frames, 8 agents per row.
+
+| | spread of spacing | spread of orientation | score |
+|---|---|---|---|
+| regular grid | 0 % | 0° | {{sc('open', 600, 'gc100')}} |
+| small steps, random direction | {{n(tg('lgridX', 's'))}} % | {{n(tg('lgridX', 'o'))}}° | {{n(tg('lgridX', 'score'))}} |
+| small steps, trained | {{n(tg('lgrid', 's'))}} % | {{n(tg('lgrid', 'o'))}}° | {{n(tg('lgrid', 'score'))}} |
+| large steps, random direction | {{n(tg('lgrid3X', 's'))}} % | {{n(tg('lgrid3X', 'o'))}}° | {{n(tg('lgrid3X', 'score'))}} |
+| large steps, trained | {{n(tg('lgrid3', 's'))}} % | {{n(tg('lgrid3', 'o'))}}° | {{n(tg('lgrid3', 'score'))}} |
+| fixed spread of a recorded module | 6 % | 1° | {{sc('open', 600, 'gcvar')}} |
+| fixed spread, three times that | 18 % | 3° | {{sc('open', 600, 'gcvar3')}} |
+
+Spread is how much the cells of one module differ at the end of training.
+
+EDIT_TG: the readings have to be written from these numbers by the rules in the plan ([details](DETAILS.md)).
+
+![trained](figures/trained_lattice.png)
+
+*Figure 11. Training each cell's spacing and orientation. Teal: trained. Grey and dashed: the control with steps in random directions. Light: small steps. Dark: steps three times larger. Top: how much the cells of a module differ, during training. Thin lines: single agents. Dotted lines: a recorded module and three times that. Bottom left: score during training. Blue: the fixed codes, darker with more spread. Bottom right: the score of every agent against the spread it reached.*
+<!--END-->
 
 ## Do the 10 % shift and the recorded shifts help the LSTM agents in the changed rooms?
 
@@ -197,6 +219,6 @@ LSTM agents with first-person vision were trained from the start in the mix of 2
 
 ![lstm](figures/lstm_rooms.png)
 
-*Figure 11. LSTM agents in the mix of 21 changed rooms. Blue: grid-only. Orange: 20 cm. Green: 10 % of spacing. Violet: Ouchi & Fujisawa.{{' Dark blue: spread × 3. Brown: Ouchi & Fujisawa with spread, shear and moved fields.' if has('lstm', 500, 'gcvar3', 'mecreal') else ''}} Left: score during training. Line: average of the 8 agents. Shaded band: how uncertain that average is. Right: score at the end. Dots: single agents. Short line: their average.*
+*Figure {{12 if tg_done() else 11}}. LSTM agents in the mix of 21 changed rooms. Blue: grid-only. Orange: 20 cm. Green: 10 % of spacing. Violet: Ouchi & Fujisawa.{{' Dark blue: spread × 3. Brown: Ouchi & Fujisawa with spread, shear and moved fields.' if has('lstm', 500, 'gcvar3', 'mecreal') else ''}} Left: score during training. Line: average of the 8 agents. Shaded band: how uncertain that average is. Right: score at the end. Dots: single agents. Short line: their average.*
 
 [Details and all statistics](DETAILS.md) · [All tables](RESULTS.md) · [Plan](PLAN.md)

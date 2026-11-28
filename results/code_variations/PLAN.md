@@ -58,3 +58,34 @@ Added on 27 November, about an hour after the runs above had started and before 
 **Trainable look-ahead in the paper's agent (exploratory, no test).** The same four trainable look-aheads, one per module, in the LSTM agent with first-person vision, trained from scratch on the mixture of 21 changed rooms for 500 M frames. Two starts (0 cm and 20 cm), 4 seeds each, plus one control run per start with the gradient sign scrambled. Reported as for the code-only agent. The spread of the control runs is the yardstick for what counts as movement. If the two starts do not end at the same values, that is reported as not resolved, not as evidence for two optima.
 
 **Reading of all trainable runs.** Each look-ahead moves by at most 1 mm per update. Over 600 M frames noise alone moves it by about 2 cm. Differences of a few centimetres between runs or starts are therefore noise.
+
+## Added on 28 November, after the first write-up
+
+Added after the results above had been written up and published, and before any of the runs below was started. The fixed codes pointed to the spread of spacing and orientation within a module as the property worth training. This part trains it.
+
+**Trainable spacing and orientation (exploratory).** Block `tg`. The code starts as the regular grid (`gc100`). Every cell has two numbers that are trained together with the policy, both starting at zero: the change of its spacing, as a fraction of the module spacing (kept within ± 50 %), and the change of its orientation. The cell's whole map is scaled and turned about the centre of the room. The fixed spread codes `gcvar` and `gcvar3` are members of this family, with the same phases. Phases are not trained. Same optimizer and same mechanism as the trainable look-aheads. Open room, code-only agent, 600 M frames, seeds 1 to 8.
+
+Two step sizes, because the step size sets how far a number can move in a run: learning rate 1e-4 (`lgrid`, the value used for the look-aheads) and 3e-4 (`lgrid3`, the policy's own learning rate). Spacing and orientation use the same learning rate. In these units one step moves a firing field by the same distance whichever of the two changes. Both step sizes are reported in full. Neither is picked afterwards as the result.
+
+Control for each step size: the same eight runs with the sign of the gradient of every number scrambled at every update (`lgridX`, `lgrid3X`). The control takes steps of the same size with no direction that lasts. It is a code with slowly growing random spread, not a code without spread. By this noise alone the spread within a module should reach about 1.5 to 2.2 % of the spacing and 0.9 to 1.2 degrees after 600 M frames with the small steps, and three times that with the large ones. (The upper value assumes one full step per update. A short trial took steps of about two thirds of that.) The mean of a module should move by about 0.2 % and 0.1 degrees with the small steps and three times that with the large ones.
+
+Reported, all as estimates with 95 % confidence intervals. None is a planned test.
+
+1. Spread within a module (SD over the 128 cells of a module, for each module and as the mean of the four): spacing in % of the module spacing, orientation in degrees. Trained against its control as a ratio and as a difference, and whether the part beyond the control is still rising over the last 100 M frames. (The control's own spread never stops rising.) Whether three times larger steps give three times the spread.
+2. The balance of the spread beyond chance between spacing and orientation, in units of field displacement. Chance gives 1. A recorded module (6 % and 1 degree) has 3.4.
+3. Score at 600 M frames, paired within seed: trained minus control at each step size (the two named comparisons). Also each arm minus `gc100`, and the score of every agent against the spread it reached, with `gc100`, `gcvar` and `gcvar3` as reference points. The 300 M readout is shown in the curves only. With 8 seeds the 95 % interval of a score difference at 600 M is about ± 4 to 5 points, so trained minus control can show a difference of about 6 points or more.
+4. The mean spacing and orientation change of each module, against the range of the control.
+
+Reading rules, fixed now.
+
+- More spread than the control means that the reward signal moves single cells in a lasting direction. Any trainable number per cell does that: the per-cell look-aheads spread 1.5 to 2.2 times as far as their control, sideways as much as forward. It does not show that spread is useful.
+- Spread and score are each read three ways: above the control, below it, or within its range, written as ± X.
+- Whether trained spread is useful is read from the score. A gain over `gc100` that the control shares is credited to spread of any kind. Trained above its own control shows that the training signal helps. But the trained code also has more spread than its control, so this mixes how much spread there is with where each cell went. Where each cell went can only count where a control has at least as much spread. That is the trained code with small steps against the control with large steps.
+- The trained code builds its spread during the run. The fixed codes have it from the first frame. A lower score than `gcvar` or `gcvar3` therefore does not mean worse spread.
+- The recorded values (6 % and 1 degree) are shown for scale. The spread reached depends on step size and training length, so no agreement with recordings is claimed unless the curves have levelled off.
+- If the module means move outside the control's range, the score is credited to trainable spacing and orientation, not to spread.
+- Scaling and turning act in proportion to the distance from the centre of the room, and phases are fixed. Training can therefore use these two numbers to move the fields near the walls. That would be counted as spread here.
+
+**If the spread is still growing.** 600 M frames is the planned readout. If the trained spread beyond the control still grows over the last 100 M frames and trained minus control in score is not clear, the runs may be continued from their saved states. That would be reported as an extension, not as the planned result.
+
+Not run, to keep this small: a start from a spread code, the door room, the LSTM agents, trainable phases, and a fresh agent trained on the final code against the same values shuffled among the cells of each module. The last one is the direct test of whether the arrangement that training finds is better than a random one of the same size. It is the next step if the scores here point that way.

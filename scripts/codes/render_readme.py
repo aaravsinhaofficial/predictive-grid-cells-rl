@@ -97,7 +97,7 @@ def main():
 
   # cost: what the controller's watchers counted (list prices), per block
   costs = {}
-  for tag in ('oc', 'os', 'dr', 'tr', 'lstm', 'trl', 'ox', 'dx', 'lx'):
+  for tag in ('oc', 'os', 'dr', 'tr', 'lstm', 'trl', 'ox', 'dx', 'lx', 'tg'):
     for name in ('cost.remote.json', 'cost.json'):
       p = os.path.join(ROOT, 'runs_codes', tag, name)
       if os.path.exists(p):
@@ -159,6 +159,60 @@ def main():
   helpers.update(lost=lost, without=without, tested=tested, sr=sr, tests=tests)
   refilled = opt('refilled_tests.json') or []
   helpers.update(has=has, refilled=refilled, n_refilled=sum(len(x['tests']) for x in refilled))
+
+  # ---------------------------------------------------------------- trainable spacing and orientation (block tg)
+  T = S.get('lattice') or {}
+  TG_ARMS = ('lgridX', 'lgrid', 'lgrid3X', 'lgrid3')
+  TG_CONTROL = {p_[0]: p_[1] for p_ in T.get('pairs', [])}
+
+  def tg_blk(kind, mark=None):
+    return T.get(kind, {}).get('open', {}).get(str(mark or max(S['marks'])), {})
+
+  def tg_done(mark=None):
+    """True when all four arms of block tg have 8 agents with a score and a spread at that mark."""
+    sc_, sp_ = tg_blk('scores', mark).get('codes', {}), tg_blk('spread', mark).get('codes', {})
+    return all(sc_.get(c_, {}).get('n', 0) >= 8 and sp_.get(c_, {}).get('lat_s_sd', {}).get('n', 0) >= 8
+               for c_ in TG_ARMS)
+
+  def tg_running():
+    """The block has been launched and is not complete yet."""
+    return os.path.exists(os.path.join(ROOT, 'runs_codes', 'tg', 'plan.json')) and not tg_done()
+
+  def tg(code, what, mark=None):
+    """A group mean of block tg: 'score', or the spread within a module: 's' (SD of spacing, % of the module
+    spacing), 'o' (SD of orientation, degrees), 'both' (the two together, cm at 1 m from the room centre)."""
+    if what == 'score':
+      return tg_blk('scores', mark)['codes'][code]['mean']
+    return tg_blk('spread', mark)['codes'][code][dict(s='lat_s_sd', o='lat_o_sd', both='both')[what]]['mean']
+
+  def tgc(name, mark=None):
+    """A paired score comparison of block tg, 'first - second': a trained arm against its control, an arm
+    against a fixed code (gc100, gcvar, gcvar3), or one of the cross comparisons."""
+    b = tg_blk('scores', mark)
+    a, ref = [x.strip() for x in name.split(' - ')]
+    if ref in b.get('vs', {}) and a in b['vs'][ref]:
+      return b['vs'][ref][a]
+    if TG_CONTROL.get(a) == ref and a in b.get('pairs', {}):
+      return b['pairs'][a]
+    return b['cross'][name]
+
+  def tgs(trained, key, mark=None):
+    """Spread of a trained arm against its control. Paired differences: 'lat_s_sd', 'lat_o_sd', 'both'.
+    Group means: 'lat_s_sd_ratio', 'lat_o_sd_ratio' (multiples of the control), 'excess_spacing_over_orientation'."""
+    return tg_blk('spread', mark)['pairs'][trained][key]
+
+  def tg_growth(code, what='s', last=100):
+    """Change of the mean spread of an arm over the last `last` million frames, as a fraction of its end value."""
+    col = dict(s=1, o=2)[what]
+    ends, befores = [], []
+    for r_ in T.get('runs', {}).values():
+      if r_['code'] == code and r_['traj']:
+        tr = r_['traj']
+        ends.append(tr[-1][col])
+        befores.append(min(tr, key=lambda row: abs(row[0] - (tr[-1][0] - last * 1e6)))[col])
+    return (sum(ends) / len(ends) - sum(befores) / len(befores)) / (sum(ends) / len(ends)) if ends else float('nan')
+  helpers.update(T=T, tg=tg, tgc=tgc, tgs=tgs, tg_done=tg_done, tg_running=tg_running, tg_growth=tg_growth,
+                 LC=opt('learned_lattice_cells.json'))
 
   # ---------------------------------------------------------------- tables for the details page
   LAB = S.get('labels', {})
@@ -307,13 +361,13 @@ def main():
                  t_learned_scores=t_learned_scores, t_lesions=t_lesions, t_groups=t_groups, t_free=t_free,
                  t_stats=t_stats, CS=opt('code_stats.json'))
   planned = sum(v for k, v in costs.items() if k in ('oc', 'os', 'dr', 'tr', 'lstm', 'trl'))
-  added = sum(v for k, v in costs.items() if k in ('ox', 'dx', 'lx'))
+  added = sum(v for k, v in costs.items() if k in ('ox', 'dx', 'lx', 'tg'))
   helpers['COST_LINE'] = (f'About USD {planned + added + 12:.0f} of cloud compute at list prices, of USD 600 allowed: '
                           f'USD {planned:.0f} for the planned runs, USD {added:.0f} for the runs added later, and about '
                           f'USD 12 for tests, the controller and data transfer. Spot L4 GPUs, counted by the fleet '
                           f'watcher.') if costs else '??'
   going = []
-  for tag in ('ox', 'dx', 'lx'):      # an added block whose watcher has not reported the end yet
+  for tag in ('ox', 'dx', 'lx', 'tg'):      # an added block whose watcher has not reported the end yet
     log = os.path.join(ROOT, 'runs_codes', tag, 'fleet.remote.log')
     if os.path.exists(os.path.join(ROOT, 'runs_codes', tag, 'plan.json')) and not (
         os.path.exists(log) and re.search(r'VMs finished|BUDGET REACHED', open(log, errors='replace').read())):

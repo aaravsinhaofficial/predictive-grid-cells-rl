@@ -30,12 +30,13 @@ from scipy import stats
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
-from scripts.codes.matrix import DOOR_CORE, LABEL, LSTM_CODES, FOLLOW_CODES, OPEN_CORE, OPEN_SCREEN  # noqa: E402
+from scripts.codes.matrix import (DOOR_CORE, LABEL, LSTM_CODES, FOLLOW_CODES, OPEN_CORE, OPEN_SCREEN,  # noqa: E402
+                                  TRAINED_GRID)
 LSTM_CODES = tuple(LSTM_CODES) + tuple(FOLLOW_CODES)
 
 BASE = os.path.join(ROOT, 'runs_codes')
 OUT = os.path.join(ROOT, 'results', 'code_variations')
-BLOCKS = ('oc', 'os', 'dr', 'tr', 'lstm', 'trl', 'free', 'ox', 'dx', 'lx')   # a later block continues runs of an earlier one
+BLOCKS = ('oc', 'os', 'dr', 'tr', 'lstm', 'trl', 'free', 'ox', 'dx', 'lx', 'tg')   # a later block continues runs of an earlier one
 M = 1_000_000
 SPACINGS_CM = [40.0, 56.8, 80.656, 114.53]
 
@@ -132,7 +133,8 @@ def load(blocks, base=BASE):
       rec = dict(name=name, tag=tag, dir=d, code=m['code'], env=m['env'], arm=m['arm'],
                  seed=int(m['seed']), budget=budget, fr=fr, ret=ret,
                  frames_done=int(fr.max()) if len(fr) else 0, evals=evals,
-                 learn=int(cfg.get('learn_shift') or 0))
+                 # 1, 2: trainable look-aheads (per cell, per module); 3: trainable spacing and orientation
+                 learn=int(cfg.get('learn_shift') or 0) or (3 if cfg.get('learn_lattice') else 0))
       rec['evals_at'] = {rec['budget'] // M: rec['evals']}      # final tests by training budget (M frames)
       old = runs.get(name)
       if old is not None and old['budget'] < rec['budget']:
@@ -324,6 +326,102 @@ def learned(runs):
   return dict(runs=out, groups=summ)
 
 
+LAT_KEYS = (['lat_s_sd', 'lat_o_sd'] + [f'lat_s_sd_m{m}' for m in range(4)] + [f'lat_o_sd_m{m}' for m in range(4)]
+            + [f'lat_s_mean_m{m}' for m in range(4)] + [f'lat_o_mean_m{m}' for m in range(4)] + ['lat_s_clamped'])
+LAT_REF = ('gc100', 'gcvar', 'gcvar3')      # fixed codes the trainable code is set against
+# Spread of the fixed codes in the same units (SD of spacing in %, SD of orientation in degrees).
+LAT_FIXED_SPREAD = dict(gc100=(0.0, 0.0), gcvar=(6.0, 1.0), gcvar3=(18.0, 3.0))
+
+
+def both(s_sd_percent, o_sd_deg):
+  """Spacing and orientation spread as one number: the SD of the displacement of a firing field that lies
+  1 m from the centre of the room, in cm (a 1 % spacing change and a 0.01 rad turn both move it by 1 cm)."""
+  return float(np.hypot(s_sd_percent, np.radians(o_sd_deg) * 100.0))
+
+
+def learned_lattice(runs, marks):
+  """Trainable spacing and orientation (block tg): the spread within a module that each run has reached
+  (SD of the spacing in % of the module spacing, SD of the orientation in degrees, mean over the four
+  modules), the module means, and the scores against the noise control and the fixed codes."""
+  out, per = {}, {}
+  for r in runs.values():
+    if r['learn'] != 3:
+      continue
+    rows = read_metrics(r['dir'], LAT_KEYS)
+    if not rows:
+      continue
+    a = np.asarray(rows, float)
+    rec = dict(code=r['code'], env=r['env'], seed=r['seed'], frames=float(a[-1, 0]), at={},
+               traj=[[float(x) for x in row[:3]] for row in a[::max(1, len(a) // 150)]] + [[float(x) for x in a[-1, :3]]])
+    for mark in marks:
+      if a[-1, 0] >= mark * M - 1.5 * M:
+        row = a[a[:, 0] <= mark * M + 0.5 * M][-1]            # the values at the mark
+        at = {k: float(v) for k, v in zip(LAT_KEYS, row[1:])}
+        at['both'] = both(at['lat_s_sd'], at['lat_o_sd'])
+        rec['at'][str(mark)] = at
+        g = per.setdefault((r['env'], str(mark)), {}).setdefault(r['code'], {})
+        for k, v in at.items():
+          g.setdefault(k, {})[r['seed']] = v
+    out[r['name']] = rec
+  res = dict(runs=out, spread={}, scores={}, final_test={}, pairs=[list(p) for p in TRAINED_GRID],
+             fixed_spread={c: dict(s=v[0], o=v[1], both=both(*v)) for c, v in LAT_FIXED_SPREAD.items()})
+  for (env, mark), codes in per.items():
+    blk = dict(codes={c: {k: group_mean(v) for k, v in ks.items()} for c, ks in codes.items()}, pairs={})
+    for tr, ct, _ in TRAINED_GRID:      # trained against its noise control, paired within seed
+      if tr in codes and ct in codes:
+        d = {k: paired(codes[tr][k], codes[ct][k]) for k in ('lat_s_sd', 'lat_o_sd', 'both')}
+        seeds = sorted(set(codes[tr]['lat_s_sd']) & set(codes[ct]['lat_s_sd']))
+        for k in ('lat_s_sd', 'lat_o_sd'):      # how many times the spread of the control
+          d[k + '_ratio'] = group_mean({s_: codes[tr][k][s_] / codes[ct][k][s_] for s_ in seeds if codes[ct][k][s_] > 0})
+        # spread beyond chance: sqrt(trained^2 - control^2), spacing (as a fraction) over orientation (radians).
+        # 1 = the same in both, as chance gives; a recorded module has 6 % and 1 degree, which is 3.4.
+        ex = {}
+        for s_ in seeds:
+          es = codes[tr]['lat_s_sd'][s_] ** 2 - codes[ct]['lat_s_sd'][s_] ** 2
+          eo = codes[tr]['lat_o_sd'][s_] ** 2 - codes[ct]['lat_o_sd'][s_] ** 2
+          if es > 0 and eo > 0:
+            ex[s_] = float(np.sqrt(es) / (np.radians(np.sqrt(eo)) * 100.0))
+        d['excess_spacing_over_orientation'] = group_mean(ex)
+        blk['pairs'][tr] = d
+    res['spread'].setdefault(env, {})[mark] = blk
+  for env in sorted({r['env'] for r in runs.values() if r['learn'] == 3}):
+    for mark in marks:
+      sc = {}
+      for r in runs.values():
+        if r['learn'] == 3 and r['env'] == env and r['frames_done'] >= mark * M - 1.5 * M:
+          v, n = window(r['fr'], r['ret'], (mark - 25) * M, mark * M)
+          if n:
+            sc.setdefault(r['code'], {})[r['seed']] = v
+      if not sc:
+        continue
+      fixed = scores_at(runs, env, 'ffb', mark, 25)
+      blk = dict(codes={c: group_mean(v) for c, v in sc.items()},
+                 vs={ref: {c: paired(sc[c], fixed[ref]) for c in sc} for ref in LAT_REF if ref in fixed},
+                 fixed={ref: group_mean(fixed[ref]) for ref in LAT_REF if ref in fixed}, pairs={}, cross={})
+      for tr, ct, _ in TRAINED_GRID:
+        if tr in sc and ct in sc:
+          blk['pairs'][tr] = paired(sc[tr], sc[ct])
+      for a_, b_ in (('lgrid3', 'lgrid'), ('lgrid3X', 'lgridX'), ('lgrid', 'lgrid3X')):
+        if a_ in sc and b_ in sc:
+          blk['cross'][f'{a_} - {b_}'] = paired(sc[a_], sc[b_])
+      res['scores'].setdefault(env, {})[str(mark)] = blk
+    # final 200-episode tests of the finished runs (goal code on and off)
+    ft = {}
+    for r in runs.values():
+      ev = r['evals_at'].get(r['budget'] // M)
+      if r['learn'] == 3 and r['env'] == env and ev and 'intact' in ev:
+        g = ft.setdefault(r['code'], {})
+        for probe, v in ev.items():
+          g.setdefault(probe, {})[r['seed']] = v['score']
+        if ev['intact'].get('first_goal') is not None:
+          g.setdefault('first_goal', {})[r['seed']] = ev['intact']['first_goal']
+        if ev['intact'].get('post_rate') is not None:
+          g.setdefault('returns', {})[r['seed']] = ev['intact']['post_rate']
+    if ft:
+      res['final_test'][env] = {c: {k: group_mean(v) for k, v in g.items()} for c, g in ft.items()}
+  return res
+
+
 def old_reference(mark):
   """Training score of the earlier gc100 / u20 code-only runs (same seeds, same
   code path) at a mark: the check that a rerun reproduces a run."""
@@ -445,6 +543,7 @@ def main():
                                    lesions=lesions(ft))
 
   S['learned'] = learned(runs)
+  S['lattice'] = learned_lattice(runs, marks)
 
   # ----- learned-look-ahead agents: score against the fixed codes
   for env in ('open', 'door'):
@@ -516,6 +615,13 @@ def main():
     for name, v in sorted(S['learned']['runs'].items()):
       for row in v['traj']:
         w.writerow([name, v['code'], v['env'], v['seed'], round(row[0] / M, 1)] + [round(x, 3) for x in row[1:]])
+
+  with open(os.path.join(args.out, 'data', 'learned_lattice.csv'), 'w', newline='') as f:
+    w = csv.writer(f)
+    w.writerow(['run', 'code', 'room', 'seed', 'frames_M', 'spacing_sd_percent', 'orientation_sd_deg'])
+    for name, v in sorted(S['lattice']['runs'].items()):
+      for row in v['traj']:
+        w.writerow([name, v['code'], v['env'], v['seed'], round(row[0] / M, 1), round(row[1], 4), round(row[2], 4)])
 
   write_results_md(S, os.path.join(args.out, 'RESULTS.md'))
   print(f'{len(runs)} runs; wrote', os.path.join(args.out, 'summary.json'))
@@ -628,6 +734,52 @@ def write_results_md(S, path):
       for mark, v in d.items():
         L += [f'Scores of the agents with trainable look-aheads, {dict(mix="room mixture (LSTM agents)").get(env, env + " room")}, {mark} M frames: '
               + '; '.join(f'{c} {f1(g["mean"])} ± {f1(g["sem"])} (n {g["n"]})' for c, g in v['codes'].items()) + '.', '']
+  T = S.get('lattice') or {}
+  for env, by_mark in sorted(T.get('spread', {}).items()):
+    for mark, blk in sorted(by_mark.items(), key=lambda kv: int(kv[0])):
+      L += [f'## Trainable spacing and orientation, {env} room, {mark} M frames', '',
+            'Spread within a module (SD over its 128 cells, mean of the four modules) and the mean change of each '
+            'module. The codes ending in `X` are the noise controls (random sign on the gradient). "Both together" '
+            'is the SD of the displacement of a firing field that lies 1 m from the centre of the room.', '',
+            '| code | agents | spacing SD (% of spacing) | orientation SD (degrees) | both together (cm at 1 m) | '
+            'mean spacing change per module (%) | mean orientation change per module (degrees) | cells at the ±50 % limit |',
+            '|---|---|---|---|---|---|---|---|']
+      for c, g in sorted(blk['codes'].items()):
+        L.append(f'| {lab(c)} | {g["lat_s_sd"]["n"]} | {f1(g["lat_s_sd"]["mean"], 2)} ± {f1(g["lat_s_sd"]["sem"], 2)} | '
+                 f'{f1(g["lat_o_sd"]["mean"], 2)} ± {f1(g["lat_o_sd"]["sem"], 2)} | {f1(g["both"]["mean"], 2)} | '
+                 + ', '.join(sg(g[f'lat_s_mean_m{m}']['mean'], 2) for m in range(4)) + ' | '
+                 + ', '.join(sg(g[f'lat_o_mean_m{m}']['mean'], 2) for m in range(4)) + ' | '
+                 + f'{f1(100 * g["lat_s_clamped"]["mean"], 2)} % |')
+      L += ['', 'Spread per module (SD, modules with 40, 57, 81 and 115 cm spacing):', '',
+            '| code | spacing SD per module (%) | orientation SD per module (degrees) |', '|---|---|---|']
+      for c, g in sorted(blk['codes'].items()):
+        L.append(f'| {lab(c)} | ' + ', '.join(f1(g[f'lat_s_sd_m{m}']['mean'], 2) for m in range(4)) + ' | '
+                 + ', '.join(f1(g[f'lat_o_sd_m{m}']['mean'], 2) for m in range(4)) + ' |')
+      L.append('')
+      for tr, d in sorted(blk.get('pairs', {}).items()):
+        L += [f'`{tr}` against its noise control:', '', HEAD]
+        L += [stat_row(f'{k_}: trained - control', d[k]) for k, k_ in
+              (('lat_s_sd', 'spacing SD (%)'), ('lat_o_sd', 'orientation SD (degrees)'), ('both', 'both together (cm at 1 m)'))]
+        ex = d['excess_spacing_over_orientation']
+        L += ['', f'Trained spread as a multiple of the control: spacing {f1(d["lat_s_sd_ratio"]["mean"], 2)} ± '
+              f'{f1(d["lat_s_sd_ratio"]["sem"], 2)}, orientation {f1(d["lat_o_sd_ratio"]["mean"], 2)} ± '
+              f'{f1(d["lat_o_sd_ratio"]["sem"], 2)}. Spread beyond chance, spacing over orientation (1 = equal, '
+              f'a recorded module 3.4): {f1(ex["mean"], 2)} ± {f1(ex["sem"], 2)} ({ex["n"]} agents).', '']
+      sc = T.get('scores', {}).get(env, {}).get(mark)
+      if sc:
+        L += ['Training scores:', '', HEAD]
+        L += [stat_row(f'{tr} - its noise control', t) for tr, t in sorted(sc.get('pairs', {}).items())]
+        L += [stat_row(name, t) for name, t in sc.get('cross', {}).items()]
+        for ref in LAT_REF:
+          for c in sorted(sc['codes']):
+            if c in sc['vs'].get(ref, {}):
+              L.append(stat_row(f'{c} - {ref}', sc['vs'][ref][c]))
+        L.append('')
+    ft = T.get('final_test', {}).get(env)
+    if ft:
+      L += [f'Final 200-episode test of these agents ({env} room): '
+            + '; '.join(f'{c} {f1(g["intact"]["mean"])} ± {f1(g["intact"]["sem"])}'
+                        + (f', goal code off {f1(g["no_goal"]["mean"])}' if 'no_goal' in g else '') for c, g in sorted(ft.items())) + '.', '']
   open(path, 'w').write('\n'.join(L) + '\n')
 
 

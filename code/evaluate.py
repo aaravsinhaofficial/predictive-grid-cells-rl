@@ -51,8 +51,8 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from code.common import (PROBES, CodeSource, build_env, build_policy,  # noqa: E402
-                            build_population, extra_from_obs)
+from code.common import (PROBES, CodeSource, apply_learned_lattice, build_env,  # noqa: E402
+                            build_policy, build_population, extra_from_obs)
 
 CANONICAL_EPISODES = 200
 
@@ -195,6 +195,7 @@ def main(argv=None):
       pop.set_shift(fwd, torch.zeros_like(fwd))
     else:
       pop.set_shift(sp[:, 0], sp[:, 1])
+  apply_learned_lattice(pop, cfg, ck, args.run)      # learned spacings and orientations (train.py --learn_lattice)
   out_dir = args.out_dir or os.path.join(args.run, 'eval')
   os.makedirs(out_dir, exist_ok=True)
   canonical = (os.path.basename(ckpt_path) == 'ckpt_final.pt' and

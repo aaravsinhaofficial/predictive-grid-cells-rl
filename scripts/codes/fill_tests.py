@@ -94,7 +94,7 @@ def find(tags):
 
 def main():
   ap = argparse.ArgumentParser()
-  ap.add_argument('--tags', default='oc,os,dr,tr,lstm,trl,ox,dx,lx')
+  ap.add_argument('--tags', default='oc,os,dr,tr,lstm,trl,ox,dx,lx,tg')
   ap.add_argument('--run', action='store_true')
   ap.add_argument('--python', default=sys.executable)
   args = ap.parse_args()
