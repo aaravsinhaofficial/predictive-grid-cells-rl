@@ -46,7 +46,7 @@ SHORT = {
     'gc100': 'grid only', 'u20': '20 cm', 'prop10': '10 % of\nspacing', 'prop27': '27 % of\nspacing',
     'gard': 'lab\nrecordings', 'mec': 'Ouchi &\nFujisawa', 'rand': 'random\n0 to 40 cm', 'two': '10 and\n30 cm',
     'side': '20 cm\nsideways', 'lr30': '30° left\nor right', 'p100': 'all cells\n20 cm',
-    'gcvar': 'spacing +\norientation\nspread', 'gcvar3': 'spread\n× 3', 'gcshear': 'sheared', 'gcjit': 'jittered\nfields',
+    'gcvar': 'spacing +\norientation\nspread', 'gcvar3': 'spread\n× 3', 'gcshear': 'sheared', 'gcjit': 'moved\nfields',
     'mecreal': 'Ouchi &\nFujisawa\n+ all three', 'm1': 'one\nmodule', 'm1var': 'one module\n+ spread', 'none': 'no code'}
 HAS_PGC = {'u20', 'prop10', 'prop27', 'gard', 'mec', 'rand', 'two', 'side', 'lr30', 'p100', 'mecreal'}
 
@@ -151,10 +151,10 @@ def fig_codes():
 
   base = GridPopulation(seed=1, pgc_frac=0.0)
   cells = [i for i in range(512) if base.module[i] == 2][:3]
-  panels = [('ideal lattice', base, None),
+  panels = [('regular grid', base, None),
             ('spacing + orientation\nspread', GridPopulation(seed=1, pgc_frac=0.0, spacing_sd=0.06, orient_sd_deg=1.0), 'spread'),
             ('sheared', GridPopulation(seed=1, pgc_frac=0.0, lattice_shear=0.13), None),
-            ('jittered fields', GridPopulation(seed=1, pgc_frac=0.0, field_jitter=0.06), None)]
+            ('moved fields', GridPopulation(seed=1, pgc_frac=0.0, field_jitter=0.06), None)]
   for k, (title, pop, kind) in enumerate(panels):
     ax = fig.add_subplot(gs[1, 3 + k])
     ax.set_xlim(-HALF, HALF)
@@ -382,7 +382,7 @@ def fig_spread_curves(S):
   DARK, DARKER, BROWN = '#0f4a96', '#082a57', '#9a3412'
   panels = [('four modules', [('gc100', BLUE, 'grid only'), ('gcvar', DARK, 'spread'), ('gcvar3', DARKER, 'spread × 3')]),
             ('one module', [('m1', BLUE, 'no spread'), ('m1var', DARK, 'spread')]),
-            ('Ouchi & Fujisawa look-aheads', [('mec', ORANGE, 'ideal grid'), ('mecreal', BROWN, 'spread, shear and\nmoved fields')])]
+            ('Ouchi & Fujisawa look-aheads', [('mec', ORANGE, 'regular grid'), ('mecreal', BROWN, 'spread, shear and\nmoved fields')])]
   fig, axes = plt.subplots(1, 3, figsize=(11.0, 3.5), sharey=True, gridspec_kw=dict(wspace=0.10))
   ymax, xmax = 1.0, 300
   datas = []

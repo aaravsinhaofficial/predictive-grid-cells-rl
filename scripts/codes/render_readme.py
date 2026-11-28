@@ -93,7 +93,7 @@ def main():
       la=lambda group, m, nd=1: n(S['learned']['groups'][group]['mean_cm'][m], nd),
       laf=lambda group, m, nd=2: n(S['learned']['groups'][group]['frac'][m], nd),
       sum=sum, max=max, min=min, len=len, abs=abs, str=str, int=int, sorted=sorted, round=round, zip=zip,
-      range=range, enumerate=enumerate, float=float)
+      range=range, enumerate=enumerate, float=float, all=all, any=any)
 
   # cost: what the controller's watchers counted (list prices), per block
   costs = {}
@@ -156,7 +156,7 @@ def main():
     """Search and return in the final test: 'first_goal' (step of the first goal of an episode), 'returns'
     (goals per 1000 steps after it) or 'returns_no_goal' (the same with the goal code switched off)."""
     return tests(room, budget)['search'][code][what]['mean']
-  helpers.update(lost=lost, without=without, tested=tested, sr=sr)
+  helpers.update(lost=lost, without=without, tested=tested, sr=sr, tests=tests)
   refilled = opt('refilled_tests.json') or []
   helpers.update(has=has, refilled=refilled, n_refilled=sum(len(x['tests']) for x in refilled))
 
@@ -312,6 +312,15 @@ def main():
                           f'USD {planned:.0f} for the planned runs, USD {added:.0f} for the runs added later, and about '
                           f'USD 12 for tests, the controller and data transfer. Spot L4 GPUs, counted by the fleet '
                           f'watcher.') if costs else '??'
+  going = []
+  for tag in ('ox', 'dx', 'lx'):      # an added block whose watcher has not reported the end yet
+    log = os.path.join(ROOT, 'runs_codes', tag, 'fleet.remote.log')
+    if os.path.exists(os.path.join(ROOT, 'runs_codes', tag, 'plan.json')) and not (
+        os.path.exists(log) and re.search(r'VMs finished|BUDGET REACHED', open(log, errors='replace').read())):
+      going.append(tag)
+  if going and costs:
+    helpers['COST_LINE'] += (f' {len(going)} of the added blocks {"is" if len(going) == 1 else "are"} still running, '
+                             f'so this is the cost so far.')
   helpers.setdefault('DETAILS_RESULTS', '')
 
   for tpl in ('README', 'DETAILS'):

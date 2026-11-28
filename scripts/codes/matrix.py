@@ -106,7 +106,7 @@ LABEL = {
     'mec': 'Ouchi & Fujisawa (mean 27 %)', 'rand': 'random 0 to 40 cm', 'two': '10 and 30 cm',
     'side': '20 cm sideways', 'lr30': '20 cm, 30° left or right', 'p100': 'all cells 20 cm ahead',
     'gcvar': 'spacing and orientation spread', 'gcvar3': 'spread × 3', 'gcshear': 'sheared lattice',
-    'gcjit': 'jittered fields', 'mecreal': 'Ouchi & Fujisawa + all three',
+    'gcjit': 'moved fields', 'mecreal': 'Ouchi & Fujisawa + all three',
     'm1': 'one module', 'm1var': 'one module + spread', 'none': 'no code',
 }
 
