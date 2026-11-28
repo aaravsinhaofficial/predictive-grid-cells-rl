@@ -165,6 +165,8 @@ def main():
   TG_ARMS = ('lgridX', 'lgrid', 'lgrid3X', 'lgrid3')
   TG_CONTROL = {p_[0]: p_[1] for p_ in T.get('pairs', [])}
 
+  agents = lambda k: f'{k} agent' + ('' if k == 1 else 's')
+
   def tg_blk(kind, mark=None):
     return T.get(kind, {}).get('open', {}).get(str(mark or max(S['marks'])), {})
 
@@ -434,13 +436,15 @@ def main():
 
     def cell(g, full, signed=False):
       """g: a group mean (mean, sem, n) or a paired difference (diff, ci95, n)."""
-      if not g or (g.get('sem') is None and g.get('ci95') is None):
+      if not g:
         return '–'
-      if 'diff' in g:
+      if g.get('sem') is None and g.get('ci95') is None:
+        txt = '–'
+      elif 'diff' in g:
         txt = f'{sg(g["diff"], 2)} ({sg(g["diff"] - g["ci95"], 2)} to {sg(g["diff"] + g["ci95"], 2)})'
       else:
         txt = f'{n(g["mean"], 2)} ({tg_ci(g)})'
-      return txt if g['n'] == full else f'{txt}, {g["n"]} agents'
+      return txt if g.get('n') == full else f'{txt}, {agents(g.get("n", 0))}'
     rows = ['| | ' + ' | '.join('small steps' if a_ == 'lgrid' else 'large steps' for a_ in arms) + ' |',
             '|---|' + '---|' * len(arms)]
 
@@ -470,10 +474,10 @@ def main():
     full = blk_['codes']['lgrid']['lat_s_sd']['n']
 
     def gm(g):
-      if not g or g.get('sem') is None:
-        return '–' if not g or not g.get('n') else f'– ({g["n"]} agents)'
-      txt = f'{n(g["mean"], 2)} ({tg_ci(g)})'
-      return txt if g['n'] == full else f'{txt}, {g["n"]} agents'
+      if not g:
+        return '–'
+      txt = '–' if g.get('sem') is None else f'{n(g["mean"], 2)} ({tg_ci(g)})'
+      return txt if g.get('n') == full else f'{txt}, {agents(g.get("n", 0))}'
     rows = ['| large steps over small steps | spacing SD | orientation SD |', '|---|---|---|',
             f'| control | {gm(s3["control"]["lat_s_sd"])} | {gm(s3["control"]["lat_o_sd"])} |',
             f'| trained | {gm(s3["trained"]["lat_s_sd"])} | {gm(s3["trained"]["lat_o_sd"])} |']
@@ -482,10 +486,12 @@ def main():
     return '\n'.join(rows)
 
   def lc_agents():
-    """Number of agents per arm whose final network is in the per-cell figure (the smallest over the arms)."""
+    """How many agents per arm have their final network in the per-cell figure, as words for its caption."""
     lc = opt('learned_lattice_cells.json') or {}
     counts = [sum(1 for v in lc.get('runs', {}).values() if v['code'] == c_) for c_ in TG_ARMS]
-    return min(counts) if counts else 0
+    if min(counts) == max(counts):
+      return f'all {counts[0]} agents of an arm' if counts[0] else 'no final network found'
+    return f'{min(counts)} to {max(counts)} agents of an arm'
 
   def t_tg_pairs(mark=None):
     """Block tg: every paired comparison (first minus second, within seed)."""

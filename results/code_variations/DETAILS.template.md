@@ -261,7 +261,7 @@ EDIT_TG_DETAILS
 
 ![cells](figures/trained_lattice_cells.png)
 
-*Every cell of the final networks, all {{lc_agents()}} agents of an arm: change of spacing against change of orientation. Teal: trained. Grey: control. Left: small steps. Right: large steps.*
+*Every cell of the final networks, {{lc_agents()}}: change of spacing against change of orientation. Teal: trained. Grey: control. Left: small steps. Right: large steps.*
 
 <!--END-->
 ### LSTM agents in the mix of changed rooms
