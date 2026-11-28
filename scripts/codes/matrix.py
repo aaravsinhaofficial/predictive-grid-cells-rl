@@ -123,8 +123,8 @@ LABEL = {
     'gcvar': 'spacing and orientation spread', 'gcvar3': 'spread × 3', 'gcshear': 'sheared lattice',
     'gcjit': 'moved fields', 'mecreal': 'Ouchi & Fujisawa + all three',
     'm1': 'one module', 'm1var': 'one module + spread', 'none': 'no code',
-    'lgrid': 'trained spacing and orientation', 'lgridX': 'the same, noise only',
-    'lgrid3': 'trained, steps × 3', 'lgrid3X': 'steps × 3, noise only',
+    'lgrid': 'trained spacing and orientation, small steps', 'lgridX': 'small steps in random directions',
+    'lgrid3': 'trained spacing and orientation, large steps', 'lgrid3X': 'large steps in random directions',
 }
 
 

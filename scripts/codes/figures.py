@@ -464,8 +464,8 @@ def fig_learned(S):
 
 # ------------------------------------ 7b. trainable spacing and orientation
 # Teal: trained. Grey and dashed: its noise control. Lighter: small steps. Darker: steps three times larger.
-TG = dict(lgrid=('#3fbfa6', 'trained,\nsmall steps', '-'), lgridX=('#aeaca6', 'noise only,\nsmall steps', (0, (4, 2))),
-          lgrid3=('#00705b', 'trained,\nlarge steps', '-'), lgrid3X=('#6b6964', 'noise only,\nlarge steps', (0, (4, 2))))
+TG = dict(lgrid=('#3fbfa6', 'trained,\nsmall steps', '-'), lgridX=('#aeaca6', 'random direction,\nsmall steps', (0, (4, 2))),
+          lgrid3=('#00705b', 'trained,\nlarge steps', '-'), lgrid3X=('#6b6964', 'random direction,\nlarge steps', (0, (4, 2))))
 TG_ORDER = ('lgridX', 'lgrid', 'lgrid3X', 'lgrid3')
 
 
@@ -655,7 +655,7 @@ def fig_trained_cells(S):
     ax.set_xlabel('change of spacing (% of the module spacing)')
     ax.set_ylabel('change of orientation (degrees)')
     ax.set_title('small steps' if tr == 'lgrid' else 'steps three times larger', fontsize=11, color=INK, loc='left')
-    handles = [plt.Line2D([], [], marker='o', ls='', ms=5, color=TG[c][0], label=lab_) for c, lab_ in ((tr, 'trained'), (ct, 'noise only'))
+    handles = [plt.Line2D([], [], marker='o', ls='', ms=5, color=TG[c][0], label=lab_) for c, lab_ in ((tr, 'trained'), (ct, 'random direction'))
                if any(v['code'] == c for v in cells['runs'].values())]
     ax.legend(handles=handles, fontsize=9, loc='upper right', handletextpad=0.2, borderaxespad=0.2)
   save(fig, 'trained_lattice_cells')
