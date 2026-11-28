@@ -124,7 +124,7 @@ All eight differences hold in 8 of 8 agents. For comparison, predictive cells ad
 **Door room and LSTM agents (added later, not planned).** Two of these codes were trained there as well: spread × 3, and Ouchi & Fujisawa with all three.
 
 - **Door room.** *Still running. The numbers will be added here.*
-- **LSTM agents.** *Still running. The numbers will be added here.*
+- **LSTM agents, 500 million frames.** Spread × 3 scores 32.4 points against 27.5 without spread (+4.8 ± 2.7, ahead in 6 of 8 agents, not clear). Ouchi & Fujisawa with all three scores 26.1 against 31.1 without (−5.0 ± 2.8, ahead in 3 of 8, not clear).
 
 ## 5. Does deforming the grid matter?
 
@@ -154,7 +154,7 @@ All eight differences hold in 8 of 8 agents. For comparison, predictive cells ad
 
 **Fixed codes.** Sections 1 and 3 to 6 compare codes that do not change during training. They point to two properties.
 
-- **Each cell's spacing and orientation.** Spread gave the largest gain, and more spread gave more. We would train this next. We have not yet.
+- **Each cell's spacing and orientation.** Spread gave the largest gain, and more spread gave more. This is training now, at two step sizes with 8 agents each. The results will be added here.
 - **How far each module looks ahead.** In the open room about 20 cm does better than under 10 cm. The goal is a circle of 30 cm radius, so the best look-ahead may depend on the size of the goal.
 
 Shear, moved fields and the distribution of look-aheads are not worth training.
@@ -187,6 +187,6 @@ LSTM agents with first-person vision were trained from the start in the mix of 2
 
 ![lstm](figures/lstm_rooms.png)
 
-*Figure 11. LSTM agents in the mix of 21 changed rooms. Blue: grid-only. Orange: 20 cm. Green: 10 % of spacing. Violet: Ouchi & Fujisawa. Left: score during training. Line: average of the 8 agents. Shaded band: how uncertain that average is. Right: score at the end. Dots: single agents. Short line: their average.*
+*Figure 11. LSTM agents in the mix of 21 changed rooms. Blue: grid-only. Orange: 20 cm. Green: 10 % of spacing. Violet: Ouchi & Fujisawa. Dark blue: spread × 3. Brown: Ouchi & Fujisawa with spread, shear and moved fields. Left: score during training. Line: average of the 8 agents. Shaded band: how uncertain that average is. Right: score at the end. Dots: single agents. Short line: their average.*
 
 [Details and all statistics](DETAILS.md) · [All tables](RESULTS.md) · [Plan](PLAN.md)

@@ -357,7 +357,8 @@ Cost of switching inputs off at test time (points lost, mean ± SEM over agents)
 | 20 cm ahead (`u20`) | 8 | 26.4 ± 1.6 | – | −1.1 ± 1.5 (p 0.47, 4/8) |
 | 10 % of spacing (`prop10`) | 8 | 28.6 ± 2.2 | +2.1 ± 2.2 (p 0.36, 4/8) | +1.0 ± 2.0 (p 0.63, 5/8) |
 | Ouchi & Fujisawa (mean 27 %) (`mec`) | 8 | 31.1 ± 1.9 | +4.7 ± 2.3 (p 0.080, 5/8) | +3.6 ± 2.3 (p 0.16, 6/8) |
-| Ouchi & Fujisawa + all three (`mecreal`) | 1 | 24.0 ± – | +0.1 ± – (p –, 1/1) | −2.9 ± – (p –, 0/1) |
+| spread × 3 (`gcvar3`) | 8 | 32.4 ± 2.3 | +6.0 ± 2.8 (p 0.072, 6/8) | +4.8 ± 2.7 (p 0.12, 6/8) |
+| Ouchi & Fujisawa + all three (`mecreal`) | 8 | 26.1 ± 1.6 | −0.3 ± 2.3 (p 0.90, 3/8) | −1.4 ± 1.3 (p 0.30, 4/8) |
 
 | comparison | first | second | difference ± SEM | 95 % CI | p (paired t) | p (Holm) | p (sign flip) | seeds higher |
 |---|---|---|---|---|---|---|---|---|
@@ -366,8 +367,9 @@ Cost of switching inputs off at test time (points lost, mean ± SEM over agents)
 | mec - u20 | 31.1 | 26.4 | +4.7 ± 2.3 | −0.7 to +10.1 | 0.080 | – | 0.094 | 5/8 |
 | prop10 - gc100 | 28.6 | 27.5 | +1.0 ± 2.0 | −3.8 to +5.8 | 0.63 | – | 0.71 | 5/8 |
 | mec - gc100 | 31.1 | 27.5 | +3.6 ± 2.3 | −1.8 to +9.0 | 0.16 | – | 0.17 | 6/8 |
-| mecreal - mec | 24.0 | 23.4 | +0.6 ± – | – | – | – | – | 1/1 |
-| mecreal - gc100 | 24.0 | 26.9 | −2.9 ± – | – | – | – | – | 0/1 |
+| gcvar3 - gc100 | 32.4 | 27.5 | +4.8 ± 2.7 | −1.5 to +11.2 | 0.12 | – | 0.12 | 6/8 |
+| mecreal - mec | 26.1 | 31.1 | −5.0 ± 2.8 | −11.5 to +1.5 | 0.11 | – | 0.12 | 3/8 |
+| mecreal - gc100 | 26.1 | 27.5 | −1.4 ± 1.3 | −4.5 to +1.6 | 0.30 | – | 0.29 | 4/8 |
 
 ## LSTM agents, final test on the mixture
 
@@ -377,7 +379,8 @@ Cost of switching inputs off at test time (points lost, mean ± SEM over agents)
 | 20 cm ahead (`u20`) | 8 | 29.9 ± 2.0 | – | −0.5 ± 1.6 (p 0.74, 3/8) |
 | 10 % of spacing (`prop10`) | 8 | 28.7 ± 3.4 | −1.2 ± 3.8 (p 0.76, 4/8) | −1.7 ± 3.2 (p 0.61, 5/8) |
 | Ouchi & Fujisawa (mean 27 %) (`mec`) | 8 | 31.4 ± 1.3 | +1.5 ± 2.4 (p 0.56, 4/8) | +0.9 ± 1.9 (p 0.65, 5/8) |
-| Ouchi & Fujisawa + all three (`mecreal`) | 1 | 36.5 ± – | +10.2 ± – (p –, 1/1) | +4.5 ± – (p –, 1/1) |
+| spread × 3 (`gcvar3`) | 8 | 34.2 ± 2.9 | +4.2 ± 3.2 (p 0.23, 6/8) | +3.7 ± 3.1 (p 0.27, 6/8) |
+| Ouchi & Fujisawa + all three (`mecreal`) | 8 | 29.6 ± 1.8 | −0.3 ± 3.2 (p 0.93, 3/8) | −0.8 ± 2.3 (p 0.73, 4/8) |
 
 ## Trainable look-aheads (mean over the last 25 M frames)
 

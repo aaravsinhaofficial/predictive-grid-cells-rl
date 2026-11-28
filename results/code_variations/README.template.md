@@ -124,13 +124,13 @@ So of the two sets of recorded look-aheads, the long ones of Ouchi & Fujisawa ar
 **Door room and LSTM agents (added later, not planned).** Two of these codes were trained there as well: spread × 3, and Ouchi & Fujisawa with all three.
 
 <!--IF has('door', 600, 'gcvar3', 'mecreal')-->
-- **Door room, 600 million frames.** Spread × 3 scores {{sc('door', 600, 'gcvar3')}} points against {{sc('door', 600, 'gc100')}} without spread ({{d(c('door', 600, 'gcvar3 - gc100'))}}, ahead in {{k(c('door', 600, 'gcvar3 - gc100'))}} agents). Ouchi & Fujisawa with all three scores {{sc('door', 600, 'mecreal')}} against {{sc('door', 600, 'mec')}} without ({{d(c('door', 600, 'mecreal - mec'))}}, ahead in {{k(c('door', 600, 'mecreal - mec'))}}).
+- **Door room, 600 million frames.** Spread × 3 scores {{sc('door', 600, 'gcvar3')}} points against {{sc('door', 600, 'gc100')}} without spread ({{d(c('door', 600, 'gcvar3 - gc100'))}}, ahead in {{k(c('door', 600, 'gcvar3 - gc100'))}} agents, {{pick(c('door', 600, 'gcvar3 - gc100'), 'a clear gain', 'a clear loss', 'not clear')}}). Ouchi & Fujisawa with all three scores {{sc('door', 600, 'mecreal')}} against {{sc('door', 600, 'mec')}} without ({{d(c('door', 600, 'mecreal - mec'))}}, ahead in {{k(c('door', 600, 'mecreal - mec'))}}, {{pick(c('door', 600, 'mecreal - mec'), 'a clear gain', 'a clear loss', 'not clear')}}).
 <!--END-->
 <!--IF not has('door', 600, 'gcvar3', 'mecreal')-->
 - **Door room.** *Still running. The numbers will be added here.*
 <!--END-->
 <!--IF has('lstm', 500, 'gcvar3', 'mecreal')-->
-- **LSTM agents, 500 million frames.** Spread × 3 scores {{sc('lstm', 500, 'gcvar3')}} points against {{sc('lstm', 500, 'gc100')}} without spread ({{d(c('lstm', 500, 'gcvar3 - gc100'))}}, ahead in {{k(c('lstm', 500, 'gcvar3 - gc100'))}} agents). Ouchi & Fujisawa with all three scores {{sc('lstm', 500, 'mecreal')}} against {{sc('lstm', 500, 'mec')}} without ({{d(c('lstm', 500, 'mecreal - mec'))}}, ahead in {{k(c('lstm', 500, 'mecreal - mec'))}}).
+- **LSTM agents, 500 million frames.** Spread × 3 scores {{sc('lstm', 500, 'gcvar3')}} points against {{sc('lstm', 500, 'gc100')}} without spread ({{d(c('lstm', 500, 'gcvar3 - gc100'))}}, ahead in {{k(c('lstm', 500, 'gcvar3 - gc100'))}} agents, {{pick(c('lstm', 500, 'gcvar3 - gc100'), 'a clear gain', 'a clear loss', 'not clear')}}). Ouchi & Fujisawa with all three scores {{sc('lstm', 500, 'mecreal')}} against {{sc('lstm', 500, 'mec')}} without ({{d(c('lstm', 500, 'mecreal - mec'))}}, ahead in {{k(c('lstm', 500, 'mecreal - mec'))}}, {{pick(c('lstm', 500, 'mecreal - mec'), 'a clear gain', 'a clear loss', 'not clear')}}).
 <!--END-->
 <!--IF not has('lstm', 500, 'gcvar3', 'mecreal')-->
 - **LSTM agents.** *Still running. The numbers will be added here.*

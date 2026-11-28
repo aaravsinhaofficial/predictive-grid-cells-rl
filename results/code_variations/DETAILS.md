@@ -20,8 +20,9 @@ The comparisons, the outcome and the training lengths were fixed in [PLAN.md](PL
 | added: open room, screen continued | open | code only | the same 10 | 8 | 300 M → 600 M |
 | added: door room | wall with a door + obstacle | code only | 2 | 8 | 600 M |
 | added: LSTM agents | mix of 21 changed rooms | LSTM + first-person vision | 2 | 8 | 500 M |
+| added on 28 November: trainable spacing and orientation | open | code only | 2 step sizes, each with a control | 8 | 600 M |
 
-263 planned training runs and 32 added ones. The continued runs are the same 80 runs trained further from the state saved at 300 M frames (network, optimizer and random-number state). Their episodes start afresh at that point, as they do whenever a spot machine is stopped and a run resumes. All but the six "free look-ahead" runs ran on spot L4 GPUs in the cloud.
+263 planned training runs and 64 added ones. The continued runs are the same 80 runs trained further from the state saved at 300 M frames (network, optimizer and random-number state). Their episodes start afresh at that point, as they do whenever a spot machine is stopped and a run resumes. All but the six "free look-ahead" runs ran on spot L4 GPUs in the cloud.
 
 **The agent.** The code-only agent is the one of the main study in which predictive cells first showed a benefit: a feed-forward policy (two layers of 256 units) whose image shows only its heading. It has no memory and cannot see walls, so the code is its only source of position. Its inputs are the image, the code at the current place, the code remembered from the last time the goal was reached, the last action and the last reward. Training is unchanged from the main study (A2C, 32 parallel rooms, learning rate 3e-4).
 
@@ -488,17 +489,33 @@ After 250 M frames:
 | 10 % of spacing (`prop10`) | 8 | 24.3 ± 2.0 | +1.7 ± 2.3 | −3.6 to +7.1 | 0.47 | – | 3 of 8 |
 | Ouchi & Fujisawa (mean 27 %) (`mec`) | 8 | 25.4 ± 1.7 | +2.8 ± 1.9 | −1.7 to +7.3 | 0.18 | – | 7 of 8 |
 
+**Spread in the LSTM agents (added, not in the plan).** Spread × 3 and the Ouchi & Fujisawa code with spread, shear and moved fields, 8 agents each, 500 M frames:
+
+| code | agents | training score ± SEM | difference to grid only ± SEM | 95 % CI | p | p (Holm) | agents higher |
+|---|---|---|---|---|---|---|---|
+| grid only (`gc100`) | 8 | 27.5 ± 0.9 | – | – | – | – | – |
+| spread × 3 (`gcvar3`) | 8 | 32.4 ± 2.3 | +4.8 ± 2.7 | −1.5 to +11.2 | 0.12 | – | 6 of 8 |
+| 20 cm ahead (`u20`) | 8 | 26.4 ± 1.6 | −1.1 ± 1.5 | −4.6 to +2.4 | 0.47 | – | 4 of 8 |
+| Ouchi & Fujisawa (mean 27 %) (`mec`) | 8 | 31.1 ± 1.9 | +3.6 ± 2.3 | −1.8 to +9.0 | 0.16 | – | 6 of 8 |
+| Ouchi & Fujisawa + all three (`mecreal`) | 8 | 26.1 ± 1.6 | −1.4 ± 1.3 | −4.5 to +1.6 | 0.30 | – | 4 of 8 |
+
+| comparison | difference ± SEM | 95 % CI | p | p (Holm) | p (sign flip) | agents higher |
+|---|---|---|---|---|---|---|
+| spread × 3 − grid only | +4.8 ± 2.7 | −1.5 to +11.2 | 0.12 | – | 0.12 | 6 of 8 |
+| Ouchi & Fujisawa + all three − Ouchi & Fujisawa (mean 27 %) | −5.0 ± 2.8 | −11.5 to +1.5 | 0.11 | – | 0.12 | 3 of 8 |
+| Ouchi & Fujisawa + all three − grid only | −1.4 ± 1.3 | −4.5 to +1.6 | 0.30 | – | 0.29 | 4 of 8 |
+
 **Tests room by room.** The final networks were tested for 200 episodes in each room: the open room, the 21 rooms of the training mix, and 6 room conditions that were never trained.
 
-| | grid only | 20 cm ahead | 10 % of spacing | Ouchi & Fujisawa (mean 27 %) | 20 cm ahead − grid only | 10 % of spacing − grid only | Ouchi & Fujisawa (mean 27 %) − grid only |
-|---|---|---|---|---|---|---|---|
-| open room | 34.5 | 37.5 | 36.6 | 42.7 | +3.0 ± 5.0 (p 0.57) | +2.1 ± 3.1 (p 0.52) | +8.2 ± 4.9 (p 0.14) |
-| the 21 training rooms | 28.3 | 28.7 | 27.4 | 31.4 | +0.4 ± 1.2 (p 0.72) | −0.8 ± 2.7 (p 0.76) | +3.1 ± 1.6 (p 0.097) |
-| rooms with a door wall | 25.1 | 26.0 | 23.7 | 29.5 | +0.8 ± 2.0 (p 0.69) | −1.4 ± 2.7 (p 0.62) | +4.4 ± 2.7 (p 0.15) |
-| rooms with an obstacle | 38.9 | 40.1 | 37.7 | 42.5 | +1.2 ± 2.0 (p 0.56) | −1.2 ± 3.5 (p 0.74) | +3.6 ± 2.2 (p 0.14) |
-| rooms with both | 23.0 | 22.3 | 23.6 | 24.7 | −0.7 ± 3.0 (p 0.81) | +0.5 ± 4.3 (p 0.90) | +1.6 ± 2.5 (p 0.55) |
-| rooms with a moving goal | 28.0 | 28.4 | 27.0 | 30.8 | +0.4 ± 1.2 (p 0.75) | −0.9 ± 2.4 (p 0.71) | +2.9 ± 1.3 (p 0.064) |
-| rooms never trained | 20.5 | 21.7 | 22.9 | 24.7 | +1.2 ± 2.4 (p 0.63) | +2.4 ± 2.6 (p 0.37) | +4.2 ± 2.2 (p 0.10) |
+| | grid only | 20 cm ahead | 10 % of spacing | Ouchi & Fujisawa (mean 27 %) | spread × 3 | Ouchi & Fujisawa + all three | 20 cm ahead − grid only | 10 % of spacing − grid only | Ouchi & Fujisawa (mean 27 %) − grid only | spread × 3 − grid only | Ouchi & Fujisawa + all three − grid only |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| open room | 34.5 | 37.5 | 36.6 | 42.7 | 42.6 | 37.9 | +3.0 ± 5.0 (p 0.57) | +2.1 ± 3.1 (p 0.52) | +8.2 ± 4.9 (p 0.14) | +8.1 ± 4.7 (p 0.13) | +3.4 ± 3.1 (p 0.31) |
+| the 21 training rooms | 28.3 | 28.7 | 27.4 | 31.4 | 33.9 | 28.0 | +0.4 ± 1.2 (p 0.72) | −0.8 ± 2.7 (p 0.76) | +3.1 ± 1.6 (p 0.097) | +5.6 ± 3.2 (p 0.12) | −0.3 ± 2.4 (p 0.91) |
+| rooms with a door wall | 25.1 | 26.0 | 23.7 | 29.5 | 30.2 | 25.3 | +0.8 ± 2.0 (p 0.69) | −1.4 ± 2.7 (p 0.62) | +4.4 ± 2.7 (p 0.15) | +5.0 ± 3.5 (p 0.19) | +0.1 ± 3.3 (p 0.98) |
+| rooms with an obstacle | 38.9 | 40.1 | 37.7 | 42.5 | 45.9 | 37.6 | +1.2 ± 2.0 (p 0.56) | −1.2 ± 3.5 (p 0.74) | +3.6 ± 2.2 (p 0.14) | +7.1 ± 3.9 (p 0.11) | −1.3 ± 2.6 (p 0.63) |
+| rooms with both | 23.0 | 22.3 | 23.6 | 24.7 | 32.3 | 23.2 | −0.7 ± 3.0 (p 0.81) | +0.5 ± 4.3 (p 0.90) | +1.6 ± 2.5 (p 0.55) | +9.3 ± 4.4 (p 0.071) | +0.2 ± 2.9 (p 0.95) |
+| rooms with a moving goal | 28.0 | 28.4 | 27.0 | 30.8 | 32.3 | 27.7 | +0.4 ± 1.2 (p 0.75) | −0.9 ± 2.4 (p 0.71) | +2.9 ± 1.3 (p 0.064) | +4.4 ± 2.7 (p 0.15) | −0.3 ± 2.2 (p 0.89) |
+| rooms never trained | 20.5 | 21.7 | 22.9 | 24.7 | 26.2 | 22.3 | +1.2 ± 2.4 (p 0.63) | +2.4 ± 2.6 (p 0.37) | +4.2 ± 2.2 (p 0.10) | +5.7 ± 3.7 (p 0.17) | +1.9 ± 2.6 (p 0.50) |
 
 **Lesions in the LSTM agents** (test in the training mix):
 
@@ -550,7 +567,7 @@ After 250 M frames:
 - **Trainable look-aheads.** Each look-ahead moves by at most 1 mm per update. In the control runs chance alone moved a look-ahead by up to 3.1 cm over a whole run. Differences of a few centimetres between agents or starts are therefore noise. Most look-aheads were still moving when training stopped, so the end values are not where training would settle.
 - **Runs added later.** The continuation to 600 M frames and the two codes added in the door room and the LSTM agents were decided after early looks at the scores. They are not planned tests.
 - **Tests run again.** A spot machine can be switched off while it writes a test result, which leaves an empty file. 3 of the 200-episode lesion tests were lost this way and were run again from the saved final network, with the same test on a different GPU (`data/refilled_tests.json`). No training score is affected.
-- **Cost.** About USD 437 of cloud compute at list prices, of USD 600 allowed: USD 327 for the planned runs, USD 99 for the runs added later, and about USD 12 for tests, the controller and data transfer. Spot L4 GPUs, counted by the fleet watcher. 2 of the added blocks are still running, so this is the cost so far.
+- **Cost.** About USD 457 of cloud compute at list prices, of USD 600 allowed: USD 327 for the planned runs, USD 118 for the runs added later, and about USD 12 for tests, the controller and data transfer. Spot L4 GPUs, counted by the fleet watcher. 2 of the added blocks are still running, so this is the cost so far.
 
 ## Files
 
