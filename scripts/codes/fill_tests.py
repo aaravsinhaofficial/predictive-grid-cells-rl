@@ -46,6 +46,8 @@ def find(tags):
     # Only a VM that has finished will never run the test itself (its DONE marker is in the bucket).
     ls = subprocess.run(f'{GSUTIL} ls "{BUCKET}/{tag}/runs/*/DONE"', shell=True, capture_output=True, text=True)
     done_vms = {u.split('/')[-2] for u in ls.stdout.split()} if ls.returncode == 0 else set()
+    if ls.returncode != 0 and 'matched no objects' not in ls.stderr:
+      print(f'WARNING: could not list the finished VMs of block {tag} (bucket not readable?): its runs are NOT checked')
     probes = open(probes_path).read().strip().split(',')
     for cfg_path in sorted(glob.glob(os.path.join(BASE, tag, '*', 'config.json'))):
       d = os.path.dirname(cfg_path)
