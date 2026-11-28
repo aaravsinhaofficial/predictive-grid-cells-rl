@@ -357,6 +357,70 @@ def main():
                   f'{sg(v["lat_mean"])} ± {n(v["lat_sd"])} cm | ' + ' / '.join(sg(x) for x in v['fwd_by_module']) + ' cm |')
     return '\n'.join(rows)
 
+  TG_NAME = dict(lgridX='small steps, random direction', lgrid='small steps, trained',
+                 lgrid3X='large steps, random direction', lgrid3='large steps, trained')
+
+  def t_tg(mark=None):
+    """Block tg, one row per arm: spread within a module at the mark, score, and score against the regular grid."""
+    sp, sc_ = tg_blk('spread', mark).get('codes', {}), tg_blk('scores', mark)
+    rows = ['| arm | agents | spacing SD (% of spacing) | orientation SD (degrees) | both together (cm at 1 m) | '
+            'score ± SEM | score minus regular grid ± SEM | 95 % CI | agents higher |', '|---|---|---|---|---|---|---|---|---|']
+    for c_ in TG_ARMS:
+      if c_ not in sp or c_ not in sc_.get('codes', {}):
+        continue
+      d = dcell(sc_.get('vs', {}).get('gc100', {}).get(c_))
+      rows.append(f'| {TG_NAME[c_]} (`{c_}`) | {sc_["codes"][c_]["n"]} | {pm(sp[c_]["lat_s_sd"], 2)} | '
+                  f'{pm(sp[c_]["lat_o_sd"], 2)} | {pm(sp[c_]["both"], 2)} | {pm(sc_["codes"][c_])} | {d[0]} | {d[1]} | {d[3]} |')
+    for ref in ('gc100', 'gcvar', 'gcvar3'):
+      if ref in sc_.get('fixed', {}):
+        f_ = T['fixed_spread'][ref]
+        rows.append(f'| fixed: {lab(ref)} | {sc_["fixed"][ref]["n"]} | {n(f_["s"], 0)} | {n(f_["o"], 0)} | {n(f_["both"], 1)} | '
+                    f'{pm(sc_["fixed"][ref])} | – | – | – |')
+    return '\n'.join(rows)
+
+  def t_tg_modules(mark=None):
+    """Block tg: spread and mean change per module (40, 57, 81 and 115 cm spacing)."""
+    sp = tg_blk('spread', mark).get('codes', {})
+    rows = ['| arm | spacing SD per module (%) | orientation SD per module (degrees) | mean spacing change per module (%) | '
+            'mean orientation change per module (degrees) | cells at the ± 50 % limit |', '|---|---|---|---|---|---|']
+    for c_ in TG_ARMS:
+      if c_ in sp:
+        g = sp[c_]
+        rows.append(f'| {TG_NAME[c_]} | ' + ', '.join(n(g[f'lat_s_sd_m{m}']['mean'], 2) for m in range(4)) + ' | '
+                    + ', '.join(n(g[f'lat_o_sd_m{m}']['mean'], 2) for m in range(4)) + ' | '
+                    + ', '.join(sg(g[f'lat_s_mean_m{m}']['mean'], 2) for m in range(4)) + ' | '
+                    + ', '.join(sg(g[f'lat_o_mean_m{m}']['mean'], 2) for m in range(4)) + ' | '
+                    + f'{n(100 * g["lat_s_clamped"]["mean"], 2)} % |')
+    return '\n'.join(rows)
+
+  def t_tg_pairs(mark=None):
+    """Block tg: every paired comparison (first minus second, within seed)."""
+    sp, sc_ = tg_blk('spread', mark), tg_blk('scores', mark)
+    rows = ['| comparison | first | second | difference ± SEM | 95 % CI | p | agents higher |', '|---|---|---|---|---|---|---|']
+
+    def line(label, t, nd=1):
+      d = dcell(t, nd)
+      return f'| {label} | {n(t.get("a"), nd)} | {n(t.get("b"), nd)} | {d[0]} | {d[1]} | {d[2]} | {d[3]} |'
+    for tr_ in ('lgrid', 'lgrid3'):
+      if tr_ in sp.get('pairs', {}):
+        step = 'small' if tr_ == 'lgrid' else 'large'
+        rows += [line(f'spacing SD (%), {step} steps: trained − control', sp['pairs'][tr_]['lat_s_sd'], 2),
+                 line(f'orientation SD (degrees), {step} steps: trained − control', sp['pairs'][tr_]['lat_o_sd'], 2)]
+    for tr_ in ('lgrid', 'lgrid3'):
+      if tr_ in sc_.get('pairs', {}):
+        rows.append(line(f'score, {"small" if tr_ == "lgrid" else "large"} steps: trained − control (named)', sc_['pairs'][tr_]))
+    for name, label in (('lgrid - lgrid3X', 'score: trained with small steps − control with large steps'),
+                        ('lgrid3 - lgrid', 'score: trained, large − small steps'),
+                        ('lgrid3X - lgridX', 'score: control, large − small steps')):
+      if name in sc_.get('cross', {}):
+        rows.append(line(label, sc_['cross'][name]))
+    for ref in ('gc100', 'gcvar', 'gcvar3'):
+      for c_ in TG_ARMS:
+        if c_ in sc_.get('vs', {}).get(ref, {}):
+          rows.append(line(f'score: {TG_NAME[c_]} − {LAB.get(ref, ref)}', sc_['vs'][ref][c_]))
+    return '\n'.join(rows)
+  helpers.update(t_tg=t_tg, t_tg_modules=t_tg_modules, t_tg_pairs=t_tg_pairs, TG_NAME=TG_NAME)
+
   helpers.update(F=F, lab=lab, pv=pv, pm=pm, t_codes=t_codes, t_named=t_named, t_learned=t_learned, t_search=t_search,
                  t_learned_scores=t_learned_scores, t_lesions=t_lesions, t_groups=t_groups, t_free=t_free,
                  t_stats=t_stats, CS=opt('code_stats.json'))

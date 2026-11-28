@@ -326,6 +326,9 @@ def test_training_with_a_learnable_lattice_moves_it_saves_it_and_resumes(tmp_pat
   lat13 = torch.load(os.path.join(a, 'ckpt_final.pt'), map_location='cpu')['lattice']
   assert float((lat13 - lat).abs().max()) <= 10 * 1e-3 + 1e-6 < float(lat.abs().max()) / 2
   assert not torch.equal(lat13, lat)
+  # ... and with the optimizer's stored statistics: a freshly started RMSProp would move every number by
+  # about 10 lr in its first update (median 9.5e-3 here), the restored one moves the typical number far less
+  assert float((lat13 - lat).abs().median()) < 3e-3
   # the noise control takes steps of the same size in other directions
   c = str(tmp_path / 'c')
   train.main(base + ['--out', c, '--frames', str(12 * per_update), '--lattice_scramble', '1'])

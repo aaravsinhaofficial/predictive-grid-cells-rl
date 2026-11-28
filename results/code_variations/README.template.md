@@ -204,7 +204,7 @@ We also gave each of the 512 cells its own look-ahead in any direction (2 agents
 
 Spread is how much the cells of one module differ at the end of training.
 
-EDIT_TG: the readings have to be written from these numbers by the rules in the plan ([details](DETAILS.md)).
+EDIT_TG
 
 ![trained](figures/trained_lattice.png)
 

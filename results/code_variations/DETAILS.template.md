@@ -20,8 +20,11 @@ The comparisons, the outcome and the training lengths were fixed in [PLAN.md](PL
 | added: open room, screen continued | open | code only | the same 10 | 8 | 300 M → 600 M |
 | added: door room | wall with a door + obstacle | code only | 2 | 8 | 600 M |
 | added: LSTM agents | mix of 21 changed rooms | LSTM + first-person vision | 2 | 8 | 500 M |
+<!--IF tg_done() or tg_running()-->
+| added on 28 November: trainable spacing and orientation | open | code only | 2 step sizes, each with a control | 8 | 600 M |
+<!--END-->
 
-263 planned training runs and 32 added ones. The continued runs are the same 80 runs trained further from the state saved at 300 M frames (network, optimizer and random-number state). Their episodes start afresh at that point, as they do whenever a spot machine is stopped and a run resumes. All but the six "free look-ahead" runs ran on spot L4 GPUs in the cloud.
+263 planned training runs and {{64 if (tg_done() or tg_running()) else 32}} added ones. The continued runs are the same 80 runs trained further from the state saved at 300 M frames (network, optimizer and random-number state). Their episodes start afresh at that point, as they do whenever a spot machine is stopped and a run resumes. All but the six "free look-ahead" runs ran on spot L4 GPUs in the cloud.
 
 **The agent.** The code-only agent is the one of the main study in which predictive cells first showed a benefit: a feed-forward policy (two layers of 256 units) whose image shows only its heading. It has no memory and cannot see walls, so the code is its only source of position. Its inputs are the image, the code at the current place, the code remembered from the last time the goal was reached, the last action and the last reward. Training is unchanged from the main study (A2C, 32 parallel rooms, learning rate 3e-4).
 
@@ -225,6 +228,30 @@ Score of the agents with a trainable code against the agents with a fixed code a
 
 {{t_free()}}
 
+<!--IF tg_done()-->
+### Trainable spacing and orientation (added on 28 November)
+
+Planned in [PLAN.md](PLAN.md) after the first write-up and before these runs were started. The code starts as the regular grid. Every cell has two trainable numbers that start at zero: the change of its spacing, as a fraction of the module spacing and kept within ± 50 %, and the change of its orientation. The cell's whole map is scaled and turned about the centre of the room, so the fixed spread codes are members of the same family, with the same phases. The two numbers are trained with the policy by the same loss, through the current code and the remembered goal code, with their own learning rate and no gradient clipping. Two step sizes: learning rate 1e-4 ("small steps") and 3e-4 ("large steps", the policy's own learning rate), the same for spacing and orientation. In the control of each step size the sign of every number's gradient is scrambled at every update. It takes steps of the same size in directions that do not last, so it is a code with slowly growing random spread.
+
+Spread within a module at 600 M frames (SD over the 128 cells of a module, mean of the four modules), and the training score. "Both together" is the SD of the distance by which a firing field 1 m from the centre of the room is moved.
+
+{{t_tg()}}
+
+Per module (spacing 40, 57, 81 and 115 cm):
+
+{{t_tg_modules()}}
+
+All paired comparisons, first minus second within seed. None is a planned test. The two named ones are trained minus control at each step size.
+
+{{t_tg_pairs()}}
+
+EDIT_TG_DETAILS
+
+![cells](figures/trained_lattice_cells.png)
+
+*Every cell of the final networks, all 8 agents of an arm: change of spacing against change of orientation. Teal: trained. Grey: control. Left: small steps. Right: large steps.*
+
+<!--END-->
 ### LSTM agents in the mix of changed rooms
 
 Training score after 500 M frames, against the grid-only code:
