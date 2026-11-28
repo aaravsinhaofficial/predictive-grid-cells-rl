@@ -43,7 +43,8 @@ import torch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
-from code.common import CodeSource, build_env, build_policy, build_population, extra_from_obs  # noqa: E402
+from code.common import (CodeSource, apply_learned_lattice, build_env, build_policy,  # noqa: E402
+                         build_population, extra_from_obs)
 from code.env import TEST_CONDITIONS, room_spec  # noqa: E402
 from scripts.room.geo import Room  # noqa: E402
 
@@ -232,6 +233,11 @@ def main(argv=None):
   torch.backends.cudnn.benchmark = False       # same convolution algorithm in every process
   torch.backends.cudnn.deterministic = True
   pop = build_population(cfg, dev)
+  # A run that trained its code is tested with the trained cells, as in code/evaluate.py
+  # (look-aheads: train.py --learn_shift; spacings and orientations: --learn_lattice).
+  if 'shift' in ck:
+    pop.set_shift(ck['shift'][:, 0], ck['shift'][:, 1])
+  apply_learned_lattice(pop, cfg, ck, args.run)
   policy = build_policy(cfg, dev)
   policy.load_state_dict(ck['policy'])
   policy.eval()
