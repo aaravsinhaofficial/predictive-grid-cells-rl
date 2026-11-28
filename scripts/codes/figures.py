@@ -41,7 +41,7 @@ plt.rcParams.update({
     'legend.frameon': False, 'savefig.dpi': 220, 'figure.facecolor': 'white',
     'axes.facecolor': 'white', 'svg.fonttype': 'none'})
 HALF = 1.25
-SPACING = [40.0, 56.8, 80.7, 114.5]
+SPACING = [40.0, 56.8, 80.656, 114.53]
 SHORT = {
     'gc100': 'grid only', 'u20': '20 cm', 'prop10': '10 % of\nspacing', 'prop27': '27 % of\nspacing',
     'gard': 'lab\nrecordings', 'mec': 'Ouchi &\nFujisawa', 'rand': 'random\n0 to 40 cm', 'two': '10 and\n30 cm',

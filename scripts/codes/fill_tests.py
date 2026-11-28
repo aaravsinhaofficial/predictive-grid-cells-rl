@@ -4,7 +4,8 @@ A spot VM can be switched off while a test result is being written. The file the
 the VM's scheduler does not run that test again after the restart. This script finds such files in the
 collected runs of VMs that have finished (runs_codes/<block>/<run>/eval/<probe>.json: empty, unreadable, or
 from a network that was not trained for the whole budget), fetches the run's final network from the bucket
-and runs the same test (code/evaluate.py, 200 episodes, the same test seed).
+(through the controller VM if the bucket cannot be read from here) and runs the same test (code/evaluate.py,
+200 episodes, the same test seed).
 
   python -m scripts.codes.fill_tests              # list what is missing
   python -m scripts.codes.fill_tests --run        # run the missing tests; record them in data/refilled_tests.json
@@ -34,6 +35,38 @@ def state(path, budget):
   return 'ok' if j.get('frames') is None or j['frames'] >= budget - 1.5 * M else 'earlier network'
 
 
+def finished_vms(tag):
+  """Only a VM that has finished will never run the test itself. Its DONE marker is in the bucket, and in the
+  local copy of the bucket that a collect leaves in runs_codes/<block>/_bucket (used when the bucket cannot be
+  read from here, for example after the gcloud login has expired)."""
+  local = {os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(BASE, tag, '_bucket', '*', 'DONE'))}
+  ls = subprocess.run(f'{GSUTIL} ls "{BUCKET}/{tag}/runs/*/DONE"', shell=True, capture_output=True, text=True,
+                      stdin=subprocess.DEVNULL)
+  if ls.returncode == 0:
+    return local | {u.split('/')[-2] for u in ls.stdout.split()}
+  if 'matched no objects' not in ls.stderr:
+    print(f'note: the bucket cannot be read from here. Block {tag}: checking the {len(local)} VMs that were '
+          f'finished at the last collect')
+  return local
+
+
+def fetch(url, dest):
+  """Copy one file from the bucket: directly, or through the controller VM when the bucket cannot be read from here."""
+  if subprocess.run([GSUTIL, '-q', 'cp', url, dest], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0:
+    return True
+  ip_file = os.path.join(BASE, '_controller', 'ip.txt')
+  if not os.path.exists(ip_file):
+    return False
+  key = os.path.join(ROOT, 'runs_room', '.ssh', 'room_fleet')
+  ssh = (f'ssh -i {key} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=30 '
+         f'-o LogLevel=ERROR roomops@{open(ip_file).read().strip()}')
+  r = subprocess.run(f"set -o pipefail; {ssh} 'sudo gsutil cat {url}' > {dest}.part && mv {dest}.part {dest}",
+                     shell=True, executable='/bin/bash', stdin=subprocess.DEVNULL, capture_output=True)
+  if r.returncode != 0 and os.path.exists(dest + '.part'):
+    os.remove(dest + '.part')
+  return r.returncode == 0
+
+
 def find(tags):
   holes = []
   for tag in tags:
@@ -43,11 +76,7 @@ def find(tags):
       continue
     plan = json.load(open(plan_path))
     vm_of = {r: vm for vm, v in plan.items() for r in v['runs']}
-    # Only a VM that has finished will never run the test itself (its DONE marker is in the bucket).
-    ls = subprocess.run(f'{GSUTIL} ls "{BUCKET}/{tag}/runs/*/DONE"', shell=True, capture_output=True, text=True)
-    done_vms = {u.split('/')[-2] for u in ls.stdout.split()} if ls.returncode == 0 else set()
-    if ls.returncode != 0 and 'matched no objects' not in ls.stderr:
-      print(f'WARNING: could not list the finished VMs of block {tag} (bucket not readable?): its runs are NOT checked')
+    done_vms = finished_vms(tag)
     probes = open(probes_path).read().strip().split(',')
     for cfg_path in sorted(glob.glob(os.path.join(BASE, tag, '*', 'config.json'))):
       d = os.path.dirname(cfg_path)
@@ -82,9 +111,7 @@ def main():
     ck = os.path.join(h['dir'], 'ckpt_final.pt')
     have = os.path.exists(ck) and int(torch.load(ck, map_location='cpu').get('frames', 0)) >= h['budget'] - 1.5 * M
     if not have:
-      r = subprocess.run([GSUTIL, '-q', 'cp', f'{BUCKET}/{h["tag"]}/runs/{h["vm"]}/{h["run"]}/ckpt_final.pt', ck],
-                         capture_output=True, text=True)
-      have = (r.returncode == 0 and
+      have = (fetch(f'{BUCKET}/{h["tag"]}/runs/{h["vm"]}/{h["run"]}/ckpt_final.pt', ck) and
               int(torch.load(ck, map_location='cpu').get('frames', 0)) >= h['budget'] - 1.5 * M)
     if not have:
       print(f'  {h["tag"]}/{h["run"]}: no final network of {h["budget"] // M} M frames yet, skipped')

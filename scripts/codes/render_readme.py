@@ -18,6 +18,11 @@ Helpers (room = 'open' | 'door' | 'lstm'; mark = frames in millions):
   pick(x, pos, neg, null)       one of three wordings: x clearly above zero, clearly below, or neither
                                 (Holm-corrected p for a named comparison, else the uncorrected p; 0.05)
   row(label, room, mark, 'a - b')   one line of the table of short answers
+  lost(room, budget, code, probe)   points lost in the final test with an input switched off (default: the goal code)
+  without(room, budget, code, probe)   the test score with that input switched off
+  tested(room, budget)              the codes whose 8 agents all have a final test at that budget
+  sr(room, budget, code, what)      'first_goal' (step of the first goal), 'returns' (goals per 1000 steps after it)
+                                    or 'returns_no_goal' (the same with the goal code off), from the final test
   S, D (door_eval.json), L (lstm_rooms.json) are available as dicts.
 
 A block of lines between <!--IF expr--> and <!--END--> (each on its own line) is kept only if expr is true.
@@ -130,6 +135,28 @@ def main():
     return (f'| {label} | {sg(x["diff"])} ± {n(x["sem"])} | {x["pos"]} of {x["n"]} | '
             f'{verdict(x, pos, neg)} |')
   helpers.update(pick=pick, verdict=verdict, row=row)
+
+  def tests(room, budget):
+    ft = S[room].get('final_test', {})
+    return ft[str(budget)] if str(budget) in ft else ft      # the LSTM block has one budget
+
+  def lost(room, budget, code, probe='no_goal'):
+    """Points lost in the final test when an input is switched off (no_goal, no_code, pgc_as_gc, pgc_specific)."""
+    return tests(room, budget)['lesions'][code][probe]['diff']
+
+  def without(room, budget, code, probe='no_goal'):
+    """Test score with that input switched off."""
+    return tests(room, budget)['codes'][code]['mean'] - lost(room, budget, code, probe)
+
+  def tested(room, budget):
+    """The codes with a final test of all 8 agents at that budget."""
+    return [c_ for c_, g in tests(room, budget).get('codes', {}).items() if g['n'] >= 8]
+
+  def sr(room, budget, code, what='returns'):
+    """Search and return in the final test: 'first_goal' (step of the first goal of an episode), 'returns'
+    (goals per 1000 steps after it) or 'returns_no_goal' (the same with the goal code switched off)."""
+    return tests(room, budget)['search'][code][what]['mean']
+  helpers.update(lost=lost, without=without, tested=tested, sr=sr)
   refilled = opt('refilled_tests.json') or []
   helpers.update(has=has, refilled=refilled, n_refilled=sum(len(x['tests']) for x in refilled))
 
@@ -225,6 +252,20 @@ def main():
                   f'{cell("no_code")} | {cell("no_goal")} |')
     return '\n'.join(rows)
 
+  def t_search(room, budget, codes):
+    """Search and return in the final test, one row per code."""
+    T = tests(room, budget)
+    rows = ['| code | test score ± SEM | step of the first goal ± SEM | goals per 1000 steps after it ± SEM | the same, goal code off | test score, goal code off |',
+            '|---|---|---|---|---|---|']
+    for c in codes:
+      g = T.get('search', {}).get(c)
+      if not g or c not in T['codes']:
+        continue
+      rows.append(f'| {lab(c)} | {pm(T["codes"][c])} | {pm(g["first_goal"], 0)} | {pm(g["returns"], 2)} | '
+                  f'{pm(g["returns_no_goal"], 2) if "returns_no_goal" in g else "–"} | '
+                  f'{n(without(room, budget, c)) if "no_goal" in T["lesions"].get(c, {}) else "–"} |')
+    return '\n'.join(rows)
+
   def t_groups(X, rows_, codes, ref, nd=1, unit=''):
     """Rows = measures or room groups of a summary {row: {codes, vs}}, columns = codes, last columns = differences to ref."""
     others = [c for c in codes if c != ref]
@@ -262,7 +303,7 @@ def main():
                   f'{sg(v["lat_mean"])} ± {n(v["lat_sd"])} cm | ' + ' / '.join(sg(x) for x in v['fwd_by_module']) + ' cm |')
     return '\n'.join(rows)
 
-  helpers.update(F=F, lab=lab, pv=pv, pm=pm, t_codes=t_codes, t_named=t_named, t_learned=t_learned,
+  helpers.update(F=F, lab=lab, pv=pv, pm=pm, t_codes=t_codes, t_named=t_named, t_learned=t_learned, t_search=t_search,
                  t_learned_scores=t_learned_scores, t_lesions=t_lesions, t_groups=t_groups, t_free=t_free,
                  t_stats=t_stats, CS=opt('code_stats.json'))
   planned = sum(v for k, v in costs.items() if k in ('oc', 'os', 'dr', 'tr', 'lstm', 'trl'))

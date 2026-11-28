@@ -144,7 +144,7 @@ def load(blocks, base=BASE):
           keep, more = old['fr'] <= old['budget'], fr > old['budget']
           rec.update(fr=np.concatenate([old['fr'][keep], fr[more]]), ret=np.concatenate([old['ret'][keep], ret[more]]))
           rec['frames_done'] = int(rec['fr'].max())
-        rec['evals_at'] = dict(old['evals_at'], **({rec['budget'] // M: rec['evals']} if rec['evals'] else {}))
+        rec['evals_at'] = {**old['evals_at'], **({rec['budget'] // M: rec['evals']} if rec['evals'] else {})}
         rec['first_tag'] = old['tag']
       elif old is not None:
         continue
@@ -227,6 +227,24 @@ def final_tests(runs, env, arm, budget_m):
       continue
     out.setdefault(r['code'], {})[r['seed']] = {k: v['score'] for k, v in ev.items()}
   return out
+
+
+def search_and_return(runs, env, arm, budget_m):
+  """{code: {first_goal, returns, returns_no_goal}} from the final tests: the step of the first goal of an
+  episode (the search) and the goals per 1000 steps after it (the returns), with the goal code on and off."""
+  got = {}
+  for r in runs.values():
+    ev = r['evals_at'].get(budget_m)
+    if r['env'] != env or r['arm'] != arm or r['learn'] or not ev or 'intact' not in ev:
+      continue
+    g = got.setdefault(r['code'], dict(first_goal={}, returns={}, returns_no_goal={}))
+    if ev['intact'].get('first_goal') is not None:
+      g['first_goal'][r['seed']] = ev['intact']['first_goal']
+    if ev['intact'].get('post_rate') is not None:
+      g['returns'][r['seed']] = ev['intact']['post_rate']
+    if ev.get('no_goal', {}).get('post_rate') is not None:
+      g['returns_no_goal'][r['seed']] = ev['no_goal']['post_rate']
+  return {c: {k: group_mean(v) for k, v in g.items() if v} for c, g in got.items()}
 
 
 def contrast_block(sc, named, descriptive, ref_all=('u20', 'gc100')):
@@ -367,6 +385,21 @@ def main():
       blk['many_vs_one'] = many_vs_one(sc)
       old = old_reference(mark)
       blk['rerun_check'] = {c: paired(sc[c], old[c]) for c in old if c in sc}
+      if all(c in old and c in sc for c in ('u20', 'gc100')):
+        # The lead of the 20 cm code over the grid-only code: in the runs of October, and how it differs here.
+        both = sorted(set(old['u20']) & set(old['gc100']) & set(sc['u20']) & set(sc['gc100']))
+        blk['rerun_check']['old_gap'] = paired({s: old['u20'][s] for s in both}, {s: old['gc100'][s] for s in both})
+        blk['rerun_check']['gap_change'] = paired({s: sc['u20'][s] - sc['gc100'][s] for s in both},
+                                                  {s: old['u20'][s] - old['gc100'][s] for s in both})
+        if mark == top:      # the same difference of the two leads on the way from the first mark to this one
+          at = {}
+          for m2 in range(min(marks) + 100, top, 100):
+            s2, o2 = scores_at(runs, 'open', 'ffb', m2, 25), old_reference(m2)
+            if all(c in s2 and c in o2 for c in ('u20', 'gc100')):
+              b2 = sorted(set(o2['u20']) & set(o2['gc100']) & set(s2['u20']) & set(s2['gc100']))
+              at[str(m2)] = paired({s: s2['u20'][s] - s2['gc100'][s] for s in b2},
+                                   {s: o2['u20'][s] - o2['gc100'][s] for s in b2})
+          blk['rerun_check']['gap_change_at'] = at
       S['open'][str(mark)] = blk
     # ----- door room
     sc = scores_at(runs, 'door', 'ffb', mark, 25)
@@ -395,7 +428,8 @@ def main():
       if ft:
         intact = {c: {s: ev['intact'] for s, ev in v.items()} for c, v in ft.items()}
         S[key].setdefault('final_test', {})[str(budget)] = dict(
-            contrast_block(intact, [], [(c, 'u20') for c in intact if c != 'u20']), lesions=lesions(ft))
+            contrast_block(intact, [], [(c, 'u20') for c in intact if c != 'u20']), lesions=lesions(ft),
+            search=search_and_return(runs, env, 'ffb', budget))
 
   # ----- LSTM agents on the room mixture
   for mark in lstm_marks:
@@ -553,8 +587,16 @@ def write_results_md(S, path):
           L += [f'{t["name"]}: {sg(t["diff"])} ± {f1(t.get("sem"))} (95 % CI {sg(t["diff"] - t["ci95"])} to '
                 f'{sg(t["diff"] + t["ci95"])}, p {fp(t.get("p"))}, {t["pos"]}/{t["n"]} seeds).', '']
       if blk.get('rerun_check'):
-        L += ['Rerun check (these runs minus the runs of October with the same seeds):', '', HEAD]
-        L += [stat_row(f'{c}: new - old', t) for c, t in blk['rerun_check'].items()] + ['']
+        rc = blk['rerun_check']
+        L += ['Rerun check (these runs minus the runs of October with the same seeds). Up to 300 M frames the two '
+              'sets are the same procedure. The October runs were then trained on from their weights with a freshly '
+              'started optimizer, the runs here train to 600 M without a stop:', '', HEAD]
+        L += [stat_row(f'{c}: new - old', t) for c, t in rc.items() if c in ('gc100', 'u20')]
+        if 'old_gap' in rc:
+          L += [stat_row('u20 - gc100 in the runs of October', rc['old_gap'])]
+          L += [stat_row(f'u20 - gc100: new - old, at {m2} M', t) for m2, t in rc.get('gap_change_at', {}).items()]
+          L += [stat_row('u20 - gc100: new - old', rc['gap_change'])]
+        L += ['']
     for budget, ft in sorted(S[env].get('final_test', {}).items(), key=lambda kv: int(kv[0])):
       L += [f'## {title}, final test of the runs trained for {budget} M frames', '', code_table(ft, order), '',
             'Cost of switching inputs off at test time (points lost, mean ± SEM over agents). "predictive cells, '

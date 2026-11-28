@@ -269,3 +269,31 @@ def test_old_run_cannot_be_resumed_with_a_variation_switched_on(tmp_path):
                ('pgc_shift_angle', 90.0)):
     with pytest.raises(SystemExit):
       check_resume_config(dict(cfg, **{k: v}), str(tmp_path / 'config.json'))
+
+
+def test_analysis_keeps_the_final_tests_of_both_budgets_of_a_continued_run(tmp_path):
+  """A run trained to 300 M in one block and continued to 600 M in another has final tests at both budgets."""
+  import json
+  from scripts.codes import analyse
+  M = analyse.M
+
+  def block(tag, budget, frames, tests):
+    d = tmp_path / tag / 'gcvar_open_ffb_s1'
+    (d / 'eval').mkdir(parents=True)
+    json.dump(dict(frames=budget), open(d / 'config.json', 'w'))
+    with open(d / 'episodes.csv', 'w') as f:
+      f.write('frames,env,steps,reward\n' + ''.join(f'{x},0,2700,{10.0 * (x > 300 * M) + 20.0}\n' for x in frames))
+    for trained, score in tests:
+      json.dump(dict(mean_score=score, frames=trained), open(d / 'eval' / 'intact.json', 'w'))
+
+  block('os', 300 * M, range(M, 300 * M + 1, M), [(300 * M, 21.0)])
+  block('ox', 600 * M, range(M, 600 * M + 1, M), [(600 * M, 31.0)])
+  r = analyse.load(['os', 'ox'], str(tmp_path))['gcvar_open_ffb_s1']
+  assert r['tag'] == 'ox' and r['first_tag'] == 'os' and r['frames_done'] == 600 * M
+  assert {b: e['intact']['score'] for b, e in r['evals_at'].items()} == {300: 21.0, 600: 31.0}
+  assert analyse.window(r['fr'], r['ret'], 275 * M, 300 * M)[0] == 20.0
+  assert analyse.window(r['fr'], r['ret'], 575 * M, 600 * M)[0] == 30.0
+  # while the continued run has no test of its own yet, the first block's test stays the only one
+  (tmp_path / 'ox' / 'gcvar_open_ffb_s1' / 'eval' / 'intact.json').unlink()
+  r = analyse.load(['os', 'ox'], str(tmp_path))['gcvar_open_ffb_s1']
+  assert list(r['evals_at']) == [300]
