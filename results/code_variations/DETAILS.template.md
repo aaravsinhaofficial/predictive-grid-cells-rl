@@ -160,6 +160,10 @@ After 300 M frames, with the agents that get no code (3 agents, trained for 300 
 
 {{t_codes('door', 300, ['none', 'gc100', 'u20', 'prop10', 'mec', 'gard', 'rand'], 'gc100')}}
 
+![learning curves](figures/curves.png)
+
+*Score during training in the open room and the door room, for the codes of follow-ups 1 and 3. Line: average of the 8 agents. Shaded band: how uncertain that average is. Grey: the agents that get no code (3 agents, 300 M frames).*
+
 **Does the room change which code is better?** The difference 10 % minus 20 cm in the door room, minus the same difference in the open room, agent by agent: {{d(blk('door', 600)['room_interaction'])}} points (95 % CI {{ci(blk('door', 600)['room_interaction'])}}, {{p(blk('door', 600)['room_interaction'])}}).
 
 <!--IF has('door', 600, 'gcvar3', 'mecreal')-->
@@ -245,7 +249,7 @@ After 250 M frames:
 <!--END-->
 **Tests room by room.** The final networks were tested for 200 episodes in each room: the open room, the 21 rooms of the training mix, and 6 room conditions that were never trained.
 
-{{t_groups(L, [('open', 'open room'), ('trained', 'the 21 training rooms'), ('door', 'rooms with a door wall'), ('obstacle', 'rooms with an obstacle'), ('both', 'rooms with both'), ('goal_moved', 'rooms with a moving goal'), ('new', 'rooms never trained')], ['gc100', 'u20', 'prop10', 'mec'], 'gc100')}}
+{{t_groups(L, [('open', 'open room'), ('trained', 'the 21 training rooms'), ('door', 'rooms with a door wall'), ('obstacle', 'rooms with an obstacle'), ('both', 'rooms with both'), ('goal_moved', 'rooms with a moving goal'), ('new', 'rooms never trained')], ['gc100', 'u20', 'prop10', 'mec'] + [x for x in ['gcvar3', 'mecreal'] if L['open']['codes'].get(x, {}).get('n', 0) >= 8], 'gc100')}}
 
 **Lesions in the LSTM agents** (test in the training mix):
 

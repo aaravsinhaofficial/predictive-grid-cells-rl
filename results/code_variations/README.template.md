@@ -54,7 +54,7 @@ For scale, the 20 cm code scores {{n(c('open', 600, 'u20 - gc100')['diff'], 0)}}
 | open room | {{sc('open', 600, 'gc100')}} | {{sc('open', 600, 'prop10')}} | {{sc('open', 600, 'u20')}} | {{d(c('open', 600, 'prop10 - u20'))}} | {{k(c('open', 600, 'prop10 - u20'))}} |
 | door room | {{sc('door', 600, 'gc100')}} | {{sc('door', 600, 'prop10')}} | {{sc('door', 600, 'u20')}} | {{d(c('door', 600, 'prop10 - u20'))}} | {{k(c('door', 600, 'prop10 - u20'))}} |
 
-Neither difference is clear once the planned comparisons are counted ({{ph(c('open', 600, 'prop10 - u20'))}} and {{ph(c('door', 600, 'prop10 - u20'))}}). The idea was that a short look-ahead helps most near a door or an obstacle. The 10 % code does lose less in the door room, by {{n(abs(blk('door', 600)['room_interaction']['diff']))}} ± {{n(blk('door', 600)['room_interaction']['sem'])}} points, but that could be chance too.
+Neither difference is clear once the planned comparisons are counted ({{ph(c('open', 600, 'prop10 - u20'))}} and {{ph(c('door', 600, 'prop10 - u20'))}}). The idea was that a short look-ahead helps most near a door or an obstacle. The 10 % code does lose less in the door room, by {{n(abs(blk('door', 600)['room_interaction']['diff']))}} ± {{n(blk('door', 600)['room_interaction']['sem'])}} points, but that could be chance too. Trips that lead through the door take the two codes about equally long ({{n(D['steps_door']['codes']['prop10']['mean'], 0)}} against {{n(D['steps_door']['codes']['u20']['mean'], 0)}} steps).
 
 ![open room](figures/open_shifts.png)
 
@@ -181,7 +181,7 @@ Shear, moved fields and the distribution of look-aheads are not worth training.
 - Training finds forward look-aheads on its own. From 0 cm every entry moved forward, and most were still rising when training stopped (Figure 10). In control runs chance alone moved a look-ahead by up to {{n(max(abs(v - s0) for g, s0 in [('lzeroX_open', 0), ('lu20X_open', 20), ('lzeroX_door', 0), ('lu20X_door', 20), ('lzeroX_mix', 0), ('lu20X_mix', 20)] for v in S['learned']['groups'][g]['mean_cm']))}} cm.
 - The gap between the two starts shrank in every module. It has not closed.
 - In the LSTM agents the look-aheads from 0 cm grow with the spacing of the module, as recorded look-aheads do in Ouchi & Fujisawa.
-- A trained code did not score clearly better than a fixed one. With 4 agents that test is weak ([details](DETAILS.md#trainable-look-aheads-follow-up-7)).
+- The agents that started at 0 cm ended above the grid-only code, which is where they started: {{d(S['learned']['scores']['open']['600']['vs']['gc100']['lzero'])}} points in the open room and {{d(S['learned']['scores']['door']['600']['vs']['gc100']['lzero'])}} in the door room. No trained code scored clearly better than the fixed 20 cm code. With 4 agents these tests are weak ([details](DETAILS.md#trainable-look-aheads-follow-up-7)).
 
 We also gave each of the 512 cells its own look-ahead in any direction (2 agents per room, 300 million frames). The cells moved {{n(min(v['fwd_mean'] for k_, v in F.items() if not k_.startswith('cfreeX')), 0)}} to {{n(max(v['fwd_mean'] for k_, v in F.items() if not k_.startswith('cfreeX')), 0)}} cm forward on average and less than 1 cm sideways.
 
