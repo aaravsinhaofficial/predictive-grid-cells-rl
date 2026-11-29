@@ -420,3 +420,183 @@ Scores of the agents with trainable look-aheads, room mixture (LSTM agents), 250
 
 Scores of the agents with trainable look-aheads, room mixture (LSTM agents), 500 M frames: lu20X 30.3 ± – (n 1); lu20 25.7 ± 4.1 (n 4); lzeroX 20.7 ± – (n 1); lzero 27.3 ± 1.7 (n 4).
 
+## Trainable spacing and orientation, open room, 300 M frames
+
+Exploratory: every number here is an estimate with its interval, and none is a planned test ([PLAN.md](PLAN.md)). The plan reads the last mark only and shows this mark in the curves only. These tables are not a readout of the plan.
+
+Spread within a module (SD over its 128 cells, mean of the four modules) and the mean change of each module. The codes ending in `X` are the noise controls (random sign on the gradient). "Both together" is the SD of the displacement of a firing field that lies 1 m from the centre of the room.
+
+| code | agents | spacing SD (% of spacing) | orientation SD (degrees) | both together (cm at 1 m) | mean spacing change per module (%) | size of the orientation change per module (degrees) | cells at the ±50 % limit |
+|---|---|---|---|---|---|---|---|
+| trained spacing and orientation, small steps (`lgrid`) | 8 | 3.34 ± 0.13 | 1.56 ± 0.07 | 4.32 | +0.11, +0.71, +2.62, +0.43 | 0.23, 0.26, 0.84, 0.61 | 0.00 % |
+| trained spacing and orientation, large steps (`lgrid3`) | 8 | 7.43 ± 0.20 | 4.18 ± 0.15 | 10.41 | +1.19, +2.74, +4.43, +2.19 | 0.58, 0.52, 1.28, 1.21 | 0.00 % |
+| large steps in random directions (`lgrid3X`) | 8 | 4.56 ± 0.04 | 2.62 ± 0.03 | 6.46 | −0.09, −0.16, −0.27, −0.06 | 0.16, 0.16, 0.25, 0.18 | 0.00 % |
+| small steps in random directions (`lgridX`) | 8 | 1.51 ± 0.02 | 0.87 ± 0.01 | 2.14 | −0.00, +0.05, −0.05, +0.02 | 0.06, 0.05, 0.07, 0.08 | 0.00 % |
+
+Spread per module (SD, modules with 40, 57, 81 and 115 cm spacing):
+
+| code | spacing SD per module (%) | orientation SD per module (degrees) |
+|---|---|---|
+| trained spacing and orientation, small steps (`lgrid`) | 2.33, 3.39, 3.40, 4.26 | 1.14, 1.28, 1.78, 2.05 |
+| trained spacing and orientation, large steps (`lgrid3`) | 5.37, 6.91, 7.56, 9.88 | 3.07, 3.45, 4.57, 5.61 |
+| large steps in random directions (`lgrid3X`) | 4.54, 4.43, 4.72, 4.55 | 2.65, 2.61, 2.68, 2.55 |
+| small steps in random directions (`lgridX`) | 1.48, 1.50, 1.52, 1.54 | 0.85, 0.87, 0.87, 0.91 |
+
+`lgrid` against its noise control:
+
+| comparison | first | second | difference ± SEM | 95 % CI | p (paired t) | p (Holm) | p (sign flip) | seeds higher |
+|---|---|---|---|---|---|---|---|---|
+| spacing SD (%): trained - control | 3.34 | 1.51 | +1.84 ± 0.13 | +1.52 to +2.15 | < 0.001 | – | 0.008 | 8/8 |
+| orientation SD (degrees): trained - control | 1.56 | 0.87 | +0.69 ± 0.06 | +0.55 to +0.84 | < 0.001 | – | 0.008 | 8/8 |
+| both together (cm at 1 m): trained - control | 4.32 | 2.14 | +2.18 ± 0.16 | +1.80 to +2.55 | < 0.001 | – | 0.008 | 8/8 |
+
+Trained spread as a multiple of the control (mean ± SEM, 95 % interval; noise alone gives about 1.15, so it counts as above the control from about 1.2): spacing 2.22 ± 0.10 (2.00 to 2.45), orientation 1.79 ± 0.06 (1.64 to 1.94). Spread beyond chance (against 1.3 times the variance of the control): spacing 2.86 ± 0.15 %, orientation 1.20 ± 0.08 degrees. Their balance, spacing over orientation (1 = equal, a recorded module 3.4): 1.38 ± 0.07 (8 agents).
+
+Is the part beyond chance still rising? At 200 M frames it was 2.21 ± 0.10 % (spacing) and 0.90 ± 0.07 degrees (orientation). Change since then, paired within seed:
+
+| comparison | first | second | difference ± SEM | 95 % CI | p (paired t) | p (Holm) | p (sign flip) | seeds higher |
+|---|---|---|---|---|---|---|---|---|
+| spacing beyond chance (%): 300 M - 200 M | 2.86 | 2.21 | +0.65 ± 0.05 | +0.52 to +0.78 | < 0.001 | – | 0.008 | 8/8 |
+| orientation beyond chance (degrees): 300 M - 200 M | 1.20 | 0.90 | +0.30 ± 0.02 | +0.26 to +0.34 | < 0.001 | – | 0.008 | 8/8 |
+
+`lgrid3` against its noise control:
+
+| comparison | first | second | difference ± SEM | 95 % CI | p (paired t) | p (Holm) | p (sign flip) | seeds higher |
+|---|---|---|---|---|---|---|---|---|
+| spacing SD (%): trained - control | 7.43 | 4.56 | +2.87 ± 0.21 | +2.38 to +3.36 | < 0.001 | – | 0.008 | 8/8 |
+| orientation SD (degrees): trained - control | 4.18 | 2.62 | +1.56 ± 0.13 | +1.25 to +1.87 | < 0.001 | – | 0.008 | 8/8 |
+| both together (cm at 1 m): trained - control | 10.41 | 6.46 | +3.95 ± 0.29 | +3.28 to +4.63 | < 0.001 | – | 0.008 | 8/8 |
+
+Trained spread as a multiple of the control (mean ± SEM, 95 % interval; noise alone gives about 1.15, so it counts as above the control from about 1.2): spacing 1.63 ± 0.05 (1.52 to 1.74), orientation 1.59 ± 0.05 (1.48 to 1.71). Spread beyond chance (against 1.3 times the variance of the control): spacing 5.28 ± 0.28 %, orientation 2.89 ± 0.20 degrees. Their balance, spacing over orientation (1 = equal, a recorded module 3.4): 1.06 ± 0.05 (8 agents).
+
+Is the part beyond chance still rising? At 200 M frames it was 4.19 ± 0.26 % (spacing) and 2.25 ± 0.15 degrees (orientation). Change since then, paired within seed:
+
+| comparison | first | second | difference ± SEM | 95 % CI | p (paired t) | p (Holm) | p (sign flip) | seeds higher |
+|---|---|---|---|---|---|---|---|---|
+| spacing beyond chance (%): 300 M - 200 M | 5.28 | 4.19 | +1.09 ± 0.09 | +0.88 to +1.29 | < 0.001 | – | 0.008 | 8/8 |
+| orientation beyond chance (degrees): 300 M - 200 M | 2.89 | 2.25 | +0.64 ± 0.07 | +0.48 to +0.80 | < 0.001 | – | 0.008 | 8/8 |
+
+Three times the steps, three times the spread? Large steps over small steps, per agent (mean ± SEM): controls, spacing 3.02 ± 0.03 (n 8) and orientation 3.01 ± 0.05 (n 8); trained, spacing 2.23 ± 0.06 (n 8) and orientation 2.68 ± 0.07 (n 8); the part of the trained arms beyond chance, spacing 1.86 ± 0.09 (n 8) and orientation 2.42 ± 0.12 (n 8).
+
+Mean spacing change of each module over the agents (%, mean ± SEM, 95 % interval, agents with a positive change), and the mean size of its orientation change (degrees):
+
+| code | 40 cm | 57 cm | 81 cm | 115 cm | orientation, size |
+|---|---|---|---|---|---|
+| trained spacing and orientation, small steps (`lgrid`) | +0.11 ± 0.13 (−0.20 to +0.43; 5/8) | +0.71 ± 0.57 (−0.64 to +2.05; 4/8) | +2.62 ± 0.56 (+1.29 to +3.95; 7/8) | +0.43 ± 0.18 (+0.00 to +0.86; 7/8) | 0.23, 0.26, 0.84, 0.61 |
+| trained spacing and orientation, large steps (`lgrid3`) | +1.19 ± 0.17 (+0.78 to +1.60; 8/8) | +2.74 ± 1.32 (−0.37 to +5.86; 5/8) | +4.43 ± 0.65 (+2.89 to +5.97; 8/8) | +2.19 ± 0.48 (+1.07 to +3.32; 8/8) | 0.58, 0.52, 1.28, 1.21 |
+| large steps in random directions (`lgrid3X`) | −0.09 ± 0.08 (−0.27 to +0.09; 3/8) | −0.16 ± 0.17 (−0.57 to +0.25; 3/8) | −0.27 ± 0.16 (−0.64 to +0.11; 2/8) | −0.06 ± 0.16 (−0.42 to +0.31; 2/8) | 0.16, 0.16, 0.25, 0.18 |
+| small steps in random directions (`lgridX`) | −0.00 ± 0.04 (−0.09 to +0.08; 4/8) | +0.05 ± 0.07 (−0.12 to +0.22; 7/8) | −0.05 ± 0.03 (−0.13 to +0.02; 3/8) | +0.02 ± 0.05 (−0.11 to +0.15; 5/8) | 0.06, 0.05, 0.07, 0.08 |
+
+Training scores:
+
+| comparison | first | second | difference ± SEM | 95 % CI | p (paired t) | p (Holm) | p (sign flip) | seeds higher |
+|---|---|---|---|---|---|---|---|---|
+| lgrid - its noise control | 25.8 | 25.0 | +0.9 ± 0.3 | +0.2 to +1.5 | 0.023 | – | 0.039 | 6/8 |
+| lgrid3 - its noise control | 32.2 | 26.3 | +6.0 ± 1.2 | +3.0 to +8.9 | 0.002 | – | 0.008 | 8/8 |
+| lgrid3 - lgrid | 32.2 | 25.8 | +6.4 ± 1.9 | +2.0 to +10.9 | 0.011 | – | 0.008 | 8/8 |
+| lgrid3X - lgridX | 26.3 | 25.0 | +1.3 ± 0.8 | −0.5 to +3.1 | 0.13 | – | 0.12 | 6/8 |
+| lgrid - lgrid3X | 25.8 | 26.3 | −0.5 ± 0.9 | −2.6 to +1.6 | 0.62 | – | 0.78 | 5/8 |
+| lgrid - gc100 | 25.8 | 26.1 | −0.3 ± 1.0 | −2.6 to +2.1 | 0.80 | – | 0.90 | 4/8 |
+| lgrid3 - gc100 | 32.2 | 26.1 | +6.2 ± 1.0 | +3.8 to +8.5 | < 0.001 | – | 0.008 | 8/8 |
+| lgrid3X - gc100 | 26.3 | 26.1 | +0.2 ± 0.4 | −0.8 to +1.2 | 0.65 | – | 0.64 | 4/8 |
+| lgridX - gc100 | 25.0 | 26.1 | −1.1 ± 0.8 | −3.1 to +0.9 | 0.22 | – | 0.19 | 3/8 |
+| lgrid - gcvar | 25.8 | 29.4 | −3.6 ± 1.4 | −6.8 to −0.3 | 0.036 | – | 0.008 | 0/8 |
+| lgrid3 - gcvar | 32.2 | 29.4 | +2.9 ± 0.8 | +0.9 to +4.8 | 0.010 | – | 0.008 | 8/8 |
+| lgrid3X - gcvar | 26.3 | 29.4 | −3.1 ± 1.1 | −5.7 to −0.6 | 0.023 | – | 0.016 | 1/8 |
+| lgridX - gcvar | 25.0 | 29.4 | −4.4 ± 1.3 | −7.6 to −1.2 | 0.013 | – | 0.008 | 0/8 |
+| lgrid - gcvar3 | 25.8 | 41.7 | −15.9 ± 3.3 | −23.8 to −8.0 | 0.002 | – | 0.008 | 0/8 |
+| lgrid3 - gcvar3 | 32.2 | 41.7 | −9.5 ± 2.3 | −15.0 to −4.0 | 0.005 | – | 0.008 | 0/8 |
+| lgrid3X - gcvar3 | 26.3 | 41.7 | −15.5 ± 2.6 | −21.6 to −9.4 | < 0.001 | – | 0.008 | 0/8 |
+| lgridX - gcvar3 | 25.0 | 41.7 | −16.8 ± 3.3 | −24.6 to −9.0 | 0.001 | – | 0.008 | 0/8 |
+
+## Trainable spacing and orientation, open room, 600 M frames
+
+Exploratory: every number here is an estimate with its interval, and none is a planned test ([PLAN.md](PLAN.md)).
+
+Spread within a module (SD over its 128 cells, mean of the four modules) and the mean change of each module. The codes ending in `X` are the noise controls (random sign on the gradient). "Both together" is the SD of the displacement of a firing field that lies 1 m from the centre of the room.
+
+| code | agents | spacing SD (% of spacing) | orientation SD (degrees) | both together (cm at 1 m) | mean spacing change per module (%) | size of the orientation change per module (degrees) | cells at the ±50 % limit |
+|---|---|---|---|---|---|---|---|
+| trained spacing and orientation, small steps (`lgrid`) | 8 | 5.35 ± 0.27 | 2.55 ± 0.13 | 6.97 | +0.66, +2.32, +6.08, +1.84 | 0.43, 0.41, 1.74, 1.34 | 0.00 % |
+| trained spacing and orientation, large steps (`lgrid3`) | 8 | 10.49 ± 0.28 | 5.88 ± 0.26 | 14.68 | +3.40, +6.04, +9.39, +9.37 | 0.88, 0.59, 1.92, 1.68 | 0.10 % |
+| large steps in random directions (`lgrid3X`) | 8 | 6.41 ± 0.07 | 3.61 ± 0.04 | 8.99 | −0.09, −0.11, −0.36, −0.08 | 0.28, 0.22, 0.45, 0.27 | 0.00 % |
+| small steps in random directions (`lgridX`) | 8 | 2.15 ± 0.02 | 1.23 ± 0.02 | 3.04 | −0.06, −0.01, −0.03, +0.03 | 0.06, 0.11, 0.11, 0.09 | 0.00 % |
+
+Spread per module (SD, modules with 40, 57, 81 and 115 cm spacing):
+
+| code | spacing SD per module (%) | orientation SD per module (degrees) |
+|---|---|---|
+| trained spacing and orientation, small steps (`lgrid`) | 3.35, 5.38, 5.79, 6.86 | 1.77, 2.04, 2.84, 3.55 |
+| trained spacing and orientation, large steps (`lgrid3`) | 7.26, 9.08, 10.26, 15.35 | 4.25, 4.85, 6.03, 8.38 |
+| large steps in random directions (`lgrid3X`) | 6.51, 6.26, 6.51, 6.34 | 3.63, 3.61, 3.70, 3.49 |
+| small steps in random directions (`lgridX`) | 2.06, 2.10, 2.25, 2.18 | 1.21, 1.23, 1.24, 1.25 |
+
+`lgrid` against its noise control:
+
+| comparison | first | second | difference ± SEM | 95 % CI | p (paired t) | p (Holm) | p (sign flip) | seeds higher |
+|---|---|---|---|---|---|---|---|---|
+| spacing SD (%): trained - control | 5.35 | 2.15 | +3.20 ± 0.27 | +2.57 to +3.83 | < 0.001 | – | 0.008 | 8/8 |
+| orientation SD (degrees): trained - control | 2.55 | 1.23 | +1.32 ± 0.12 | +1.03 to +1.61 | < 0.001 | – | 0.008 | 8/8 |
+| both together (cm at 1 m): trained - control | 6.97 | 3.04 | +3.93 ± 0.30 | +3.21 to +4.65 | < 0.001 | – | 0.008 | 8/8 |
+
+Trained spread as a multiple of the control (mean ± SEM, 95 % interval; noise alone gives about 1.15, so it counts as above the control from about 1.2): spacing 2.49 ± 0.12 (2.20 to 2.78), orientation 2.07 ± 0.09 (1.85 to 2.28). Spread beyond chance (against 1.3 times the variance of the control): spacing 4.74 ± 0.30 %, orientation 2.12 ± 0.15 degrees. Their balance, spacing over orientation (1 = equal, a recorded module 3.4): 1.31 ± 0.09 (8 agents).
+
+Is the part beyond chance still rising? At 500 M frames it was 4.16 ± 0.25 % (spacing) and 1.77 ± 0.12 degrees (orientation). Change since then, paired within seed:
+
+| comparison | first | second | difference ± SEM | 95 % CI | p (paired t) | p (Holm) | p (sign flip) | seeds higher |
+|---|---|---|---|---|---|---|---|---|
+| spacing beyond chance (%): 600 M - 500 M | 4.74 | 4.16 | +0.58 ± 0.07 | +0.42 to +0.73 | < 0.001 | – | 0.008 | 8/8 |
+| orientation beyond chance (degrees): 600 M - 500 M | 2.12 | 1.77 | +0.35 ± 0.03 | +0.27 to +0.43 | < 0.001 | – | 0.008 | 8/8 |
+
+`lgrid3` against its noise control:
+
+| comparison | first | second | difference ± SEM | 95 % CI | p (paired t) | p (Holm) | p (sign flip) | seeds higher |
+|---|---|---|---|---|---|---|---|---|
+| spacing SD (%): trained - control | 10.49 | 6.41 | +4.08 ± 0.31 | +3.35 to +4.81 | < 0.001 | – | 0.008 | 8/8 |
+| orientation SD (degrees): trained - control | 5.88 | 3.61 | +2.27 ± 0.25 | +1.69 to +2.85 | < 0.001 | – | 0.008 | 8/8 |
+| both together (cm at 1 m): trained - control | 14.68 | 8.99 | +5.69 ± 0.50 | +4.50 to +6.88 | < 0.001 | – | 0.008 | 8/8 |
+
+Trained spread as a multiple of the control (mean ± SEM, 95 % interval; noise alone gives about 1.15, so it counts as above the control from about 1.2): spacing 1.64 ± 0.05 (1.52 to 1.76), orientation 1.63 ± 0.07 (1.47 to 1.79). Spread beyond chance (against 1.3 times the variance of the control): spacing 7.46 ± 0.47 %, orientation 4.13 ± 0.39 degrees. Their balance, spacing over orientation (1 = equal, a recorded module 3.4): 1.08 ± 0.06 (8 agents).
+
+Is the part beyond chance still rising? At 500 M frames it was 7.04 ± 0.38 % (spacing) and 3.94 ± 0.31 degrees (orientation). Change since then, paired within seed:
+
+| comparison | first | second | difference ± SEM | 95 % CI | p (paired t) | p (Holm) | p (sign flip) | seeds higher |
+|---|---|---|---|---|---|---|---|---|
+| spacing beyond chance (%): 600 M - 500 M | 7.46 | 7.04 | +0.42 ± 0.13 | +0.12 to +0.72 | 0.014 | – | 0.031 | 7/8 |
+| orientation beyond chance (degrees): 600 M - 500 M | 4.13 | 3.94 | +0.18 ± 0.11 | −0.07 to +0.44 | 0.13 | – | 0.13 | 7/8 |
+
+Three times the steps, three times the spread? Large steps over small steps, per agent (mean ± SEM): controls, spacing 2.98 ± 0.02 (n 8) and orientation 2.93 ± 0.05 (n 8); trained, spacing 2.00 ± 0.11 (n 8) and orientation 2.33 ± 0.11 (n 8); the part of the trained arms beyond chance, spacing 1.62 ± 0.15 (n 8) and orientation 1.96 ± 0.18 (n 8).
+
+Mean spacing change of each module over the agents (%, mean ± SEM, 95 % interval, agents with a positive change), and the mean size of its orientation change (degrees):
+
+| code | 40 cm | 57 cm | 81 cm | 115 cm | orientation, size |
+|---|---|---|---|---|---|
+| trained spacing and orientation, small steps (`lgrid`) | +0.66 ± 0.26 (+0.03 to +1.29; 6/8) | +2.32 ± 1.27 (−0.70 to +5.33; 6/8) | +6.08 ± 1.01 (+3.70 to +8.47; 8/8) | +1.84 ± 0.23 (+1.29 to +2.40; 8/8) | 0.43, 0.41, 1.74, 1.34 |
+| trained spacing and orientation, large steps (`lgrid3`) | +3.40 ± 0.46 (+2.32 to +4.48; 8/8) | +6.04 ± 1.97 (+1.38 to +10.70; 8/8) | +9.39 ± 0.81 (+7.47 to +11.30; 8/8) | +9.37 ± 0.67 (+7.79 to +10.95; 8/8) | 0.88, 0.59, 1.92, 1.68 |
+| large steps in random directions (`lgrid3X`) | −0.09 ± 0.16 (−0.46 to +0.28; 2/8) | −0.11 ± 0.15 (−0.46 to +0.24; 3/8) | −0.36 ± 0.25 (−0.94 to +0.23; 3/8) | −0.08 ± 0.17 (−0.47 to +0.32; 3/8) | 0.28, 0.22, 0.45, 0.27 |
+| small steps in random directions (`lgridX`) | −0.06 ± 0.08 (−0.24 to +0.12; 2/8) | −0.01 ± 0.10 (−0.25 to +0.22; 4/8) | −0.03 ± 0.05 (−0.15 to +0.09; 5/8) | +0.03 ± 0.08 (−0.16 to +0.21; 4/8) | 0.06, 0.11, 0.11, 0.09 |
+
+Training scores:
+
+| comparison | first | second | difference ± SEM | 95 % CI | p (paired t) | p (Holm) | p (sign flip) | seeds higher |
+|---|---|---|---|---|---|---|---|---|
+| lgrid - its noise control | 52.7 | 32.6 | +20.1 ± 4.7 | +8.9 to +31.3 | 0.004 | – | 0.016 | 7/8 |
+| lgrid3 - its noise control | 71.4 | 43.4 | +28.1 ± 4.2 | +18.2 to +37.9 | < 0.001 | – | 0.008 | 8/8 |
+| lgrid3 - lgrid | 71.4 | 52.7 | +18.7 ± 4.8 | +7.4 to +30.1 | 0.006 | – | 0.008 | 8/8 |
+| lgrid3X - lgridX | 43.4 | 32.6 | +10.8 ± 3.1 | +3.5 to +18.1 | 0.010 | – | 0.016 | 7/8 |
+| lgrid - lgrid3X | 52.7 | 43.4 | +9.3 ± 2.8 | +2.8 to +15.8 | 0.012 | – | 0.016 | 7/8 |
+| lgrid - gc100 | 52.7 | 34.9 | +17.8 ± 4.3 | +7.5 to +28.0 | 0.005 | – | 0.008 | 8/8 |
+| lgrid3 - gc100 | 71.4 | 34.9 | +36.5 ± 3.0 | +29.5 to +43.6 | < 0.001 | – | 0.008 | 8/8 |
+| lgrid3X - gc100 | 43.4 | 34.9 | +8.5 ± 2.5 | +2.6 to +14.3 | 0.011 | – | 0.023 | 7/8 |
+| lgridX - gc100 | 32.6 | 34.9 | −2.3 ± 1.9 | −6.8 to +2.1 | 0.26 | – | 0.25 | 3/8 |
+| lgrid - gcvar | 52.7 | 53.6 | −0.9 ± 4.1 | −10.5 to +8.7 | 0.83 | – | 0.84 | 3/8 |
+| lgrid3 - gcvar | 71.4 | 53.6 | +17.9 ± 3.6 | +9.3 to +26.4 | 0.002 | – | 0.008 | 8/8 |
+| lgrid3X - gcvar | 43.4 | 53.6 | −10.2 ± 3.0 | −17.3 to −3.2 | 0.011 | – | 0.016 | 1/8 |
+| lgridX - gcvar | 32.6 | 53.6 | −21.0 ± 3.5 | −29.3 to −12.7 | < 0.001 | – | 0.008 | 0/8 |
+| lgrid - gcvar3 | 52.7 | 78.5 | −25.8 ± 4.6 | −36.6 to −14.9 | < 0.001 | – | 0.008 | 0/8 |
+| lgrid3 - gcvar3 | 71.4 | 78.5 | −7.0 ± 3.6 | −15.5 to +1.5 | 0.092 | – | 0.094 | 3/8 |
+| lgrid3X - gcvar3 | 43.4 | 78.5 | −35.1 ± 4.2 | −45.0 to −25.2 | < 0.001 | – | 0.008 | 0/8 |
+| lgridX - gcvar3 | 32.6 | 78.5 | −45.9 ± 2.5 | −51.7 to −40.1 | < 0.001 | – | 0.008 | 0/8 |
+
+Final 200-episode test of these agents (open room): lgrid 55.3 ± 7.9, goal code off 32.4; lgrid3 66.5 ± 5.8, goal code off 34.5; lgrid3X 40.0 ± 6.6, goal code off 32.0; lgridX 30.8 ± 4.2, goal code off 28.8.
+

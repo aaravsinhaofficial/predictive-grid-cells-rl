@@ -792,7 +792,11 @@ def write_results_md(S, path):
   T = S.get('lattice') or {}
   for env, by_mark in sorted(T.get('spread', {}).items()):
     for mark, blk in sorted(by_mark.items(), key=lambda kv: int(kv[0])):
+      last = int(mark) == max(int(m_) for m_ in by_mark)
       L += [f'## Trainable spacing and orientation, {env} room, {mark} M frames', '',
+            'Exploratory: every number here is an estimate with its interval, and none is a planned test '
+            '([PLAN.md](PLAN.md)).' + ('' if last else ' The plan reads the last mark only and shows this mark in '
+                                       'the curves only. These tables are not a readout of the plan.'), '',
             'Spread within a module (SD over its 128 cells, mean of the four modules) and the mean change of each '
             'module. The codes ending in `X` are the noise controls (random sign on the gradient). "Both together" '
             'is the SD of the displacement of a firing field that lies 1 m from the centre of the room.', '',

@@ -613,7 +613,9 @@ def fig_trained_lattice(S):
     handles = [plt.Line2D([], [], marker='o', ls='', ms=5, color=BLUE, alpha=0.7, label='fixed codes (line: their average)')]
     handles += [plt.Line2D([], [], marker='o', ls='', ms=5.5, markerfacecolor=TG[c][0] if not c.endswith('X') else 'white',
                            markeredgecolor=TG[c][0], markeredgewidth=1.4, label=TG[c][1].replace('\n', ' ')) for c in codes]
-    ax.legend(handles=handles, fontsize=8.5, loc='lower right', handletextpad=0.2, borderaxespad=0.3, labelspacing=0.3)
+    # two columns along the bottom, below the lowest agent, so that the legend hides no dot
+    ax.legend(handles=handles, fontsize=8, loc='lower center', ncol=2, handletextpad=0.2, borderaxespad=0.2, labelspacing=0.25,
+              columnspacing=0.8)
     ax.set_xlim(left=-0.8)
     ax.set_ylim(bottom=0)
     ax.set_xlabel('spread at the end of training\n(cm that a field 1 m from the centre is moved)')
@@ -647,9 +649,9 @@ def fig_trained_cells(S):
       ys = np.concatenate([v['o'] for v in cells['runs'].values() if v['code'] == code] or [np.zeros(0)])
       if len(xs):
         ax.scatter(xs, ys, s=3.0, color=TG[code][0], alpha=0.30 if code == tr else 0.55, lw=0, rasterized=True)
-        lim_s, lim_o = max(lim_s, np.percentile(np.abs(xs), 99.7)), max(lim_o, np.percentile(np.abs(ys), 99.7))
-    ax.set_xlim(-1.1 * lim_s, 1.1 * lim_s)
-    ax.set_ylim(-1.1 * lim_o, 1.1 * lim_o)
+        lim_s, lim_o = max(lim_s, np.abs(xs).max()), max(lim_o, np.abs(ys).max())      # every cell is inside the axes
+    ax.set_xlim(-1.06 * lim_s, 1.06 * lim_s)
+    ax.set_ylim(-1.06 * lim_o, 1.06 * lim_o)
     ax.axhline(0, color=GRID, lw=0.8, zorder=0)
     ax.axvline(0, color=GRID, lw=0.8, zorder=0)
     ax.set_xlabel('change of spacing (% of the module spacing)')

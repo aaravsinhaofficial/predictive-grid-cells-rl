@@ -2,7 +2,7 @@
 
 **The big question.** At the meeting on 22 November we listed seven follow-ups. Six of them change something about the spatial code the agent receives. One is a check of what the network is fed. Does any change make the code better to navigate with?
 
-**Short answer.** Spread helps most. When every cell has its own spacing and orientation (follow-up 4), the agent scores 35 points with no spread, 54 with the spread of a recorded module and 78 with three times as much, after 600 million frames. At the planned check after 300 million the recorded spread added 3.3 points, about as much as predictive cells. No curve has levelled off, so spread may only get the agent there sooner. In the door room three times the spread adds 9.0 points, far less than in the open room. In the LSTM agents the gain is not clear (+4.8 ± 2.7).
+**Short answer.** Spread helps most. When every cell has its own spacing and orientation (follow-up 4), the agent scores 35 points with no spread, 54 with the spread of a recorded module and 78 with three times as much, after 600 million frames. At the planned check after 300 million the recorded spread added 3.3 points, about as much as predictive cells. No curve has levelled off, so spread may only get the agent there sooner. In the door room three times the spread adds 9.0 points, far less than in the open room. In the LSTM agents the gain is not clear (+4.8 ± 2.7). In the open room we also let training set each cell's spacing and orientation, starting from no spread. The cells drift apart further than by chance, and the average spacing of the modules grows. The agent then scores 53 points with small training steps and 71 with large ones, against 33 and 43 for controls whose cells drift at random. These runs cannot tell which part of the change gives the higher score.
 
 How far the predictive cells look ahead matters less. About 20 cm straight ahead gives 43 to 44 points however the look-aheads are distributed. Under 10 cm gives 36 to 38. The 10 % shift did not beat 20 cm in either room. Shear and moved fields made no clear difference. Look-aheads that are trained with the agent move forward on their own. The most realistic code we built (Ouchi & Fujisawa look-aheads with the recorded spread, shear and moved fields) scores 69 points, against 43 for the 20 cm code used so far.
 
@@ -156,12 +156,12 @@ So spread helps far less in the door room than in the open room (+43.6 ± 3.4 th
 
 **Fixed codes.** Sections 1 and 3 to 6 compare codes that do not change during training. They point to two properties.
 
-- **Each cell's spacing and orientation.** Spread gave the largest gain, and more spread gave more. This is training now, at two step sizes with 8 agents each. The results will be added here.
+- **Each cell's spacing and orientation.** Spread gave the largest gain, and more spread gave more. We trained this as well (below).
 - **How far each module looks ahead.** In the open room about 20 cm does better than under 10 cm. The goal is a circle of 30 cm radius, so the best look-ahead may depend on the size of the goal.
 
 Shear, moved fields and the distribution of look-aheads are not worth training.
 
-**A trainable code.** We trained the simpler of the two properties. Each module has one look-ahead, so there are four numbers. Training adjusts them along with the agent, from a start at 0 cm or at 20 cm.
+**Trainable look-aheads.** We first trained the simpler of the two properties. Each module has one look-ahead, so there are four numbers. Training adjusts them along with the agent, from a start at 0 cm or at 20 cm.
 
 **What we found.** The look-aheads at the end of training, for the modules with 40, 57, 81 and 115 cm spacing. Each entry is the average of 4 agents.
 
@@ -181,6 +181,32 @@ We also gave each of the 512 cells its own look-ahead in any direction (2 agents
 
 *Figure 10. The four look-aheads during training, in the agents without memory. One column per module. Top row: open room. Bottom row: door room. One line per agent. Blue: start at 0 cm. Orange: start at 20 cm. Grey: control runs that learn from a scrambled signal. Dotted line: 10 % of the module's spacing. Dashed line: 27 %.*
 
+**Training each cell's spacing and orientation.** The code starts as the regular grid. Each of the 512 cells has two numbers that training can change: its spacing and its orientation. They are trained along with the agent, like the look-aheads. We used two step sizes, because the step size sets how far a number can move during a run. Each has a control in which every step goes in a random direction, so its cells drift apart by chance. Open room, 600 million frames, 8 agents per row. This part was planned and run after the first write-up. It is exploratory: its numbers are estimates, not planned tests.
+
+| | spread of spacing | spread of orientation | score |
+|---|---|---|---|
+| regular grid | 0 % | 0° | 34.9 |
+| small steps, random direction | 2.1 % | 1.2° | 32.6 |
+| small steps, trained | 5.3 % | 2.5° | 52.7 |
+| large steps, random direction | 6.4 % | 3.6° | 43.4 |
+| large steps, trained | 10.5 % | 5.9° | 71.4 |
+| fixed spread of a recorded module | 6 % | 1° | 53.6 |
+| fixed spread, three times that | 18 % | 3° | 78.5 |
+
+Spread is how much the cells of one module differ at the end of training. In the trained codes it depends on the step size and on how long training ran, so it is not compared with the recorded values.
+
+- **The cells drift apart, further than by chance.** With small steps the cells of a module end 2.5 times as far apart in spacing as in the control, and 2.1 times in orientation. With large steps it is 1.6 times in both. So training pushes single cells in a direction that lasts. That alone does not show that the spread is useful.
+- **The trained codes score far above their controls.** The difference is +20.1 ± 4.7 points with small steps (ahead in 7 of 8 agents) and +28.1 ± 4.2 with large steps (8 of 8). Against the regular grid they started as, the trained codes end 17.8 ± 4.3 points higher with small steps and 36.5 ± 3.0 with large steps. With large steps the control also ends above the regular grid, by 8.5 ± 2.5, so random spread of that size helps too. With small steps it does not (−2.3 ± 1.9). The leads of the trained codes were still growing over the last 100 million frames.
+- **Training does more than spread the cells at random.** The control with large steps has more spread on average than the trained code with small steps. It still ends 9.3 ± 2.8 points lower.
+- **The modules changed too.** Training made the average spacing of the modules larger, in every agent. Averaged over the agents, all four modules grew with large steps (by 3.4 to 9.4 %), and the two largest with small steps (by 6.1 and 1.8 %). The controls show no such change. So the gain cannot be credited to the spread within a module alone. It may come from which cell gets which change, from the larger spacings, or from a code that changes along with the agent. These runs cannot tell these apart.
+- **Against the fixed spread codes.** With small steps there is no clear difference from the fixed code with the recorded spread (−0.9 ± 4.1 points), and the trained code ends 25.8 ± 4.6 below the one with three times the spread. With large steps it ends 17.9 ± 3.6 above the first. It ends 7.0 ± 3.6 below the second, which could be chance. The fixed codes have their spread from the first frame. The trained codes build theirs during the run, and it was still growing at the end (Figure 11).
+
+The next test would train fresh agents on the final code, and on the same code with each cell's two numbers shuffled among the cells of its module. It would show whether it matters which cell gets which change. We have not run it ([details](DETAILS.md#trainable-spacing-and-orientation-added-on-28-november)).
+
+![trained](figures/trained_lattice.png)
+
+*Figure 11. Training each cell's spacing and orientation. Teal: trained. Grey and dashed: the control with steps in random directions. Light: small steps. Dark: steps three times larger. Top: how much the cells of a module differ, during training. Thin lines: single agents. Dotted lines: a recorded module and, for orientation, three times that. Bottom left: score during training. Blue: the fixed codes, darker with more spread. Bottom right: the score of every agent against the spread it reached, spacing and orientation combined. Open circles: controls. Small blue dots: agents with a fixed code. Blue line: their averages.*
+
 ## Do the 10 % shift and the recorded shifts help the LSTM agents in the changed rooms?
 
 LSTM agents with first-person vision were trained from the start in the mix of 21 changed rooms of the room-change study.
@@ -189,6 +215,6 @@ LSTM agents with first-person vision were trained from the start in the mix of 2
 
 ![lstm](figures/lstm_rooms.png)
 
-*Figure 11. LSTM agents in the mix of 21 changed rooms. Blue: grid-only. Orange: 20 cm. Green: 10 % of spacing. Violet: Ouchi & Fujisawa. Dark blue: spread × 3. Brown: Ouchi & Fujisawa with spread, shear and moved fields. Left: score during training. Line: average of the 8 agents. Shaded band: how uncertain that average is. Right: score at the end. Dots: single agents. Short line: their average.*
+*Figure 12. LSTM agents in the mix of 21 changed rooms. Blue: grid-only. Orange: 20 cm. Green: 10 % of spacing. Violet: Ouchi & Fujisawa. Dark blue: spread × 3. Brown: Ouchi & Fujisawa with spread, shear and moved fields. Left: score during training. Line: average of the 8 agents. Shaded band: how uncertain that average is. Right: score at the end. Dots: single agents. Short line: their average.*
 
 [Details and all statistics](DETAILS.md) · [All tables](RESULTS.md) · [Plan](PLAN.md)
