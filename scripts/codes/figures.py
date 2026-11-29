@@ -3,7 +3,9 @@
 Reads results/code_variations/summary.json and data/*.csv (written by
 scripts/codes/analyse.py) and writes results/code_variations/figures/*.png and .svg.
 
-  python -m scripts.codes.figures [--only codes,recorded,rooms,inputs,open,door,lattice,curves,learned,trained,lstm]
+  python -m scripts.codes.figures [--only codes,recorded,rooms,inputs,open,door,lattice,curves,learned,trained,page,lstm]
+
+'page' draws the figures of results/trainable_grid/README.md (trainable spacing and orientation on its own page).
 """
 import argparse
 import csv
@@ -16,6 +18,7 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.ticker  # noqa: E402,F401
 from matplotlib import font_manager as fm  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -55,8 +58,8 @@ def colour(code):
   return GREY if code == 'none' else ORANGE if code in HAS_PGC else BLUE
 
 
-def save(fig, name):
-  out = os.path.join(OUT, 'figures')
+def save(fig, name, out=None):
+  out = os.path.join(out or OUT, 'figures')
   os.makedirs(out, exist_ok=True)
   for ext in ('png', 'svg'):
     fig.savefig(os.path.join(out, f'{name}.{ext}'), bbox_inches='tight')
@@ -89,6 +92,16 @@ def population(code, seed=1):
   elif code == 'two':
     kw.update(pgc_shift_dist='set', pgc_shift_dist_args=[0.1, 0.3])
   return GridPopulation(**kw)
+
+
+def cell_fields(pop, cell, res=260):
+  """Centres of the firing fields of one cell in the room: the local maxima of its rate map (metres)."""
+  from scipy import ndimage
+  r = pop.ratemaps(res=res, half=HALF, shift_scale=0.0)[cell]
+  mx = ndimage.maximum_filter(r, size=9)
+  ii, jj = np.where((r == mx) & (r > 0.55))
+  xs = np.linspace(-HALF, HALF, res)
+  return xs[ii], xs[jj]
 
 
 def fig_codes():
@@ -140,15 +153,7 @@ def fig_codes():
   ax.text(0.33, 0.6, 'direction\nof travel', ha='left', va='center', fontsize=8.5, color=INK2)
 
   # lattice variations: firing fields of example cells (module 3, spacing 81 cm)
-  from scipy import ndimage
-
-  def fields(pop, cell, res=260):
-    r = pop.ratemaps(res=res, half=HALF, shift_scale=0.0)[cell]
-    mx = ndimage.maximum_filter(r, size=9)
-    ii, jj = np.where((r == mx) & (r > 0.55))
-    xs = np.linspace(-HALF, HALF, res)
-    return xs[ii], xs[jj]
-
+  fields = cell_fields
   base = GridPopulation(seed=1, pgc_frac=0.0)
   cells = [i for i in range(512) if base.module[i] == 2][:3]
   panels = [('regular grid', base, None),
@@ -510,57 +515,58 @@ def frame_ticks(xmax):
   return [x for x in range(0, int(xmax) + 2, step)]
 
 
-def fig_trained_lattice(S):
-  """Block tg. Top: the spread within a module over training, trained against the noise control, for the two
-  step sizes. Bottom: the score over training, and the score of every agent against the spread it reached."""
+def lattice_traj():
+  """{code: {seed: [(frames in millions, spacing SD in %, orientation SD in degrees), ...]}} of block tg."""
   path = os.path.join(OUT, 'data', 'learned_lattice.csv')
-  rows = read_csv('learned_lattice.csv') if os.path.exists(path) else []
-  if not rows:
-    print('no runs with trainable spacing and orientation yet')
-    return
-  DARK, DARKER = '#0f4a96', '#082a57'
   traj = {}
-  for r in rows:
+  for r in (read_csv('learned_lattice.csv') if os.path.exists(path) else []):
     traj.setdefault(r['code'], {}).setdefault(r['seed'], []).append(
         (float(r['frames_M']), float(r['spacing_sd_percent']), float(r['orientation_sd_deg'])))
-  codes = [c for c in TG_ORDER if c in traj]
-  fig, axes = plt.subplots(2, 2, figsize=(10.2, 7.4), gridspec_kw=dict(hspace=0.36, wspace=0.34))
-  xmax = max(t[-1][0] for v in traj.values() for t in v.values())
-  ticks = frame_ticks(xmax)
-  for ax, col, ylab, ref, unit in ((axes[0, 0], 1, 'spread of spacing within a module\n(% of the module spacing)', 6.0, ' %'),
-                                   (axes[0, 1], 2, 'spread of orientation within a module\n(degrees)', 1.0, '°')):
-    top = max([t[-1][col] for v in traj.values() for t in v.values()] + [ref * 1.12])
-    ends = []
-    for code in codes:
-      colr, name, ls = TG[code]
-      for t in traj[code].values():
-        a = np.array(t)
-        ax.plot(a[:, 0], a[:, col], color=colr, lw=0.8, alpha=0.45)
-      # mean over the runs that have reached each point (at least three of them)
-      grid = np.linspace(0, max(t[-1][0] for t in traj[code].values()), 160)
-      vals = np.array([np.where(grid <= t[-1][0] + 1e-9, np.interp(grid, np.array(t)[:, 0], np.array(t)[:, col]), np.nan)
-                       for t in traj[code].values()])
-      ok = (~np.isnan(vals)).sum(0) >= min(3, len(vals))
-      mean = np.nanmean(vals[:, ok], 0)
-      ax.plot(grid[ok], mean, color=colr, lw=2.3, ls=ls, solid_capstyle='round')
-      ends.append([float(mean[-1]), name, colr, ls])
-    ypos = spread_labels(ax, ends, xmax * 1.03, top)
+  return traj
+
+
+def spread_panel(ax, traj, codes, col, ylab, xmax, ticks, ref=None, unit=''):
+  """The spread within a module over training (col 1: spacing, col 2: orientation): one thin line per agent, a
+  thick line for the mean of each arm, names at the right end. ref: the value of a recorded module, drawn as a
+  dotted line together with three times that (None: no such lines)."""
+  top = max([t[-1][col] for v in traj.values() for t in v.values()] + ([ref * 1.12] if ref else []))
+  ends = []
+  for code in codes:
+    colr, name, ls = TG[code]
+    for t in traj[code].values():
+      a = np.array(t)
+      ax.plot(a[:, 0], a[:, col], color=colr, lw=0.8, alpha=0.45)
+    # mean over the runs that have reached each point (at least three of them)
+    grid = np.linspace(0, max(t[-1][0] for t in traj[code].values()), 160)
+    vals = np.array([np.where(grid <= t[-1][0] + 1e-9, np.interp(grid, np.array(t)[:, 0], np.array(t)[:, col]), np.nan)
+                     for t in traj[code].values()])
+    ok = (~np.isnan(vals)).sum(0) >= min(3, len(vals))
+    mean = np.nanmean(vals[:, ok], 0)
+    ax.plot(grid[ok], mean, color=colr, lw=2.3, ls=ls, solid_capstyle='round')
+    ends.append([float(mean[-1]), name, colr, ls])
+  ypos = spread_labels(ax, ends, xmax * 1.03, top)
+  if ref:
     shown = [k for k in (1, 3) if ref * k <= top * 1.02]
     for k in shown:
       ax.plot([0, xmax], [ref * k] * 2, color=INK2, lw=0.8, ls=(0, (1, 2)), zorder=0)
     note = f'dotted: a recorded module ({ref:g}{unit})' + (f'\nand three times that ({3 * ref:g}{unit})' if 3 in shown else '')
     ax.text(0.03, 0.985, note, transform=ax.transAxes, ha='left', va='top', fontsize=8.5, color=INK2, linespacing=1.0)
-    ax.set_xlim(0, xmax * 1.48)
-    ax.set_xticks(ticks)
-    ax.set_ylim(0, max(top, max(ypos or [0])) * 1.16)
-    ax.set_xlabel('training frames (million)')
-    ax.set_ylabel(ylab)
-    ax.grid(axis='y', color=GRID, lw=0.6)
-    ax.set_axisbelow(True)
-  # ---- score over training: fixed codes in blue (darker = more spread), the four arms as above
-  ax = axes[1, 0]
-  fixed = [('gc100', BLUE, 'regular grid'), ('gcvar', DARK, 'fixed spread'), ('gcvar3', DARKER, 'fixed spread × 3')]
-  lines = fixed + [(c, TG[c][0], TG[c][1]) for c in codes]
+  ax.set_xlim(0, xmax * 1.48)
+  ax.set_xticks(ticks)
+  ax.set_ylim(0, max(top, max(ypos or [0])) * 1.16)
+  ax.set_xlabel('training frames (million)')
+  ax.set_ylabel(ylab)
+  ax.grid(axis='y', color=GRID, lw=0.6)
+  ax.set_axisbelow(True)
+
+
+TG_FIXED = [('gc100', BLUE, 'regular grid'), ('gcvar', '#0f4a96', 'fixed spread'), ('gcvar3', '#082a57', 'fixed spread × 3')]
+
+
+def score_curves(ax, codes, xmax, ticks, ylim=None):
+  """Score over training: the fixed codes in blue (darker = more spread) and the arms of block tg, names at the
+  right end of the lines."""
+  lines = TG_FIXED + [(c, TG[c][0], TG[c][1]) for c in codes]
   data = curves_by(read_csv('curves.csv'), 'open', 'ffb', [c for c, _, _ in lines])
   ymax = max([val for v in data.values() for d in v.values() for xx, val in d.items() if xx - 5 <= xmax + 1] or [1.0])
   ends = []
@@ -577,14 +583,33 @@ def fig_trained_lattice(S):
     if x:
       ax.plot(x, m, color=colr, lw=2.0, ls=TG[c][2] if c in TG else '-', solid_capstyle='round')
       ends.append([float(m[-1]), lab_, colr, TG[c][2] if c in TG else '-'])
-  ypos = spread_labels(ax, ends, xmax * 1.03, ymax)
+  ypos = spread_labels(ax, ends, xmax * 1.03, ylim or ymax)
   ax.set_xlim(0, xmax * 1.55)
   ax.set_xticks(ticks)
-  ax.set_ylim(0, max(ymax, max(ypos or [0])) * 1.06)
+  ax.set_ylim(0, ylim or max(ymax, max(ypos or [0])) * 1.06)
   ax.set_xlabel('training frames (million)')
   ax.set_ylabel('score')
   ax.grid(axis='y', color=GRID, lw=0.6)
   ax.set_axisbelow(True)
+
+
+def fig_trained_lattice(S):
+  """Block tg. Top: the spread within a module over training, trained against the noise control, for the two
+  step sizes. Bottom: the score over training, and the score of every agent against the spread it reached."""
+  traj = lattice_traj()
+  if not traj:
+    print('no runs with trainable spacing and orientation yet')
+    return
+  fixed = TG_FIXED
+  codes = [c for c in TG_ORDER if c in traj]
+  fig, axes = plt.subplots(2, 2, figsize=(10.2, 7.4), gridspec_kw=dict(hspace=0.36, wspace=0.34))
+  xmax = max(t[-1][0] for v in traj.values() for t in v.values())
+  ticks = frame_ticks(xmax)
+  for ax, col, ylab, ref, unit in ((axes[0, 0], 1, 'spread of spacing within a module\n(% of the module spacing)', 6.0, ' %'),
+                                   (axes[0, 1], 2, 'spread of orientation within a module\n(degrees)', 1.0, '°')):
+    spread_panel(ax, traj, codes, col, ylab, xmax, ticks, ref, unit)
+  # ---- score over training: fixed codes in blue (darker = more spread), the four arms as above
+  score_curves(axes[1, 0], codes, xmax, ticks)
   # ---- score of every agent against the spread it reached (spacing and orientation together)
   ax = axes[1, 1]
   T = S.get('lattice') or {}
@@ -663,6 +688,197 @@ def fig_trained_cells(S):
   save(fig, 'trained_lattice_cells')
 
 
+# ------------------------------- the page results/trainable_grid (block tg)
+PAGE = os.path.join(ROOT, 'results', 'trainable_grid')
+
+
+def lattice_points(lam, theta, origin=(0.0, 0.0), scale=1.0, turn=0.0, half=HALF):
+  """Centres of the firing fields of a grid cell inside the room (metres): the lattice with spacing lam and
+  orientation theta through `origin`, then scaled and turned about the centre of the room, which is what a
+  spacing and an orientation change do to a cell (code/codes_var.py)."""
+  a1 = lam * np.array([np.cos(theta + np.pi / 6), np.sin(theta + np.pi / 6)])
+  a2 = lam * np.array([np.cos(theta + np.pi / 2), np.sin(theta + np.pi / 2)])
+  n = int(np.ceil(4 * half / lam)) + 2
+  i, j = np.meshgrid(np.arange(-n, n + 1), np.arange(-n, n + 1))
+  pts = np.asarray(origin, float)[None] + i.reshape(-1, 1) * a1[None] + j.reshape(-1, 1) * a2[None]
+  c, s_ = np.cos(turn), np.sin(turn)
+  pts = scale * pts @ np.array([[c, s_], [-s_, c]])
+  return pts[(np.abs(pts[:, 0]) <= half) & (np.abs(pts[:, 1]) <= half)]
+
+
+def fig_page_idea(run='lgrid3_open_ffb_s1', module=2):
+  """What training can change. Left: the firing fields of one grid cell, with its spacing and orientation.
+  Middle: three cells of one module on the regular grid. Right: the same three cells at the end of training in
+  one agent. The three are the cells of that module with a small, a middle and a large change of spacing (the
+  16th, 50th and 84th of 100). In the two right panels each pattern is moved so that one field sits on the
+  centre of the room."""
+  cpath = os.path.join(OUT, 'data', 'learned_lattice_cells.json')
+  if not os.path.exists(cpath):
+    return
+  v = json.load(open(cpath))['runs'].get(run)
+  if not v:
+    return
+  pop = GridPopulation(seed=v['seed'], pgc_frac=0.0)
+  lam, th = float(pop.spacings[module]), float(pop.orientation[module])
+  idx = np.where(pop.module == module)[0]
+  ds, do = np.asarray(v['s'])[idx] / 100.0, np.radians(np.asarray(v['o'])[idx])
+  order = np.argsort(ds)
+  pick = [int(order[int(round(q * (len(idx) - 1)))]) for q in (0.16, 0.50, 0.84)]
+  fig, axes = plt.subplots(1, 3, figsize=(10.2, 3.75), gridspec_kw=dict(wspace=0.08))
+  for ax in axes:
+    ax.set_xlim(-HALF, HALF)
+    ax.set_ylim(-HALF, HALF)
+    ax.set_aspect('equal')
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for sp_ in ax.spines.values():
+      sp_.set_visible(True)
+      sp_.set_color(INK2)
+  # ---- one cell: its fields, the spacing and the orientation
+  ax = axes[0]
+  pts = lattice_points(lam, th, origin=pop._np['phi'][idx[pick[1]]])
+  ax.scatter(pts[:, 0], pts[:, 1], s=150, color=RAMP[1], alpha=0.35, lw=0)
+  ax.scatter(pts[:, 0], pts[:, 1], s=22, color=RAMP[3], lw=0)
+  k0 = int(np.argmin((pts ** 2).sum(1)))                      # the field nearest the centre
+  row = np.array([np.cos(th + np.pi / 6), np.sin(th + np.pi / 6)])      # direction of a row of fields
+  p0, p1 = pts[k0], pts[k0] + lam * row
+  if np.abs(p1).max() > HALF:
+    p1 = pts[k0] - lam * row
+  ax.plot(*np.stack([p0 - 3 * row, p0 + 3 * row]).T, color=INK2, lw=0.8, ls=(0, (4, 3)), zorder=0)
+  ax.annotate('', xy=p1, xytext=p0, arrowprops=dict(arrowstyle='<|-|>', color=INK, lw=1.3, shrinkA=5, shrinkB=5))
+  nrm = np.array([-row[1], row[0]]) * (1 if row[0] >= 0 else -1)      # the side of the row that points up
+  ang = np.degrees(np.arctan2(row[1], row[0])) % 180
+  ang = ang if ang < 90 else ang - 180
+  ax.text(*((p0 + p1) / 2 + 0.11 * nrm), 'spacing', ha='center', va='center', fontsize=10, color=INK, rotation=ang,
+          rotation_mode='anchor')
+  ax.text(*((p0 + (p0 - (p1 - p0))) / 2 - 0.11 * nrm), 'orientation', ha='center', va='center', fontsize=10, color=INK,
+          rotation=ang, rotation_mode='anchor')
+  # ---- three cells of the module, before and after
+  sizes, cols = (150, 62, 14), (RAMP[0], RAMP[2], RAMP[3])
+  for ax, after in ((axes[1], False), (axes[2], True)):
+    for k, sz, col in zip(pick, sizes, cols):
+      pts = lattice_points(lam, th, scale=1.0 + ds[k] if after else 1.0, turn=do[k] if after else 0.0)
+      if sz > 20:
+        ax.scatter(pts[:, 0], pts[:, 1], s=sz, facecolors='none', edgecolors=col, linewidths=1.5)
+      else:
+        ax.scatter(pts[:, 0], pts[:, 1], s=sz, color=col, lw=0)
+  for ax, title in zip(axes, ('one grid cell', 'start: three cells of one module', 'after training: the same three cells')):
+    ax.set_title(title, fontsize=11, color=INK, loc='left')
+  save(fig, 'what_training_changes', PAGE)
+  # the three cells that are drawn, for the caption
+  json.dump(dict(run=run, agent=v['seed'], module_cm=round(lam * 100), cells=[int(idx[k]) for k in pick],
+                 spacing_change_percent=[round(float(ds[k]) * 100, 1) for k in pick],
+                 orientation_change_deg=[round(float(np.degrees(do[k])), 1) for k in pick]),
+            open(os.path.join(PAGE, 'figures', 'what_training_changes.json'), 'w'), indent=1)
+
+
+def fig_page_spread(S):
+  """The spread within a module over training: trained against random direction, two step sizes."""
+  traj = lattice_traj()
+  if not traj:
+    return
+  codes = [c for c in TG_ORDER if c in traj]
+  fig, axes = plt.subplots(1, 2, figsize=(10.2, 3.6), gridspec_kw=dict(wspace=0.34))
+  xmax = max(t[-1][0] for v in traj.values() for t in v.values())
+  for ax, col, ylab, title in ((axes[0], 1, 'how much the cells of a module differ\n(% of the module spacing)', 'spacing'),
+                               (axes[1], 2, 'how much the cells of a module differ\n(degrees)', 'orientation')):
+    spread_panel(ax, traj, codes, col, ylab, xmax, frame_ticks(xmax))
+    ax.set_title(title, fontsize=11, color=INK, loc='left')
+  save(fig, 'spread', PAGE)
+
+
+def fig_page_cells():
+  """How much the spacing of every cell had changed at the end of training: all cells of all agents of an arm,
+  trained (filled) against random direction (line), one panel per step size. Wider = the cells differ more;
+  further to the right = the spacing grew."""
+  cpath = os.path.join(OUT, 'data', 'learned_lattice_cells.json')
+  if not os.path.exists(cpath):
+    return
+  runs = json.load(open(cpath))['runs']
+  cells = lambda code: np.concatenate([np.asarray(v['s'], float) for v in runs.values() if v['code'] == code] or [np.zeros(0)])
+  pairs = [(tr, ct) for tr, ct in (('lgrid', 'lgridX'), ('lgrid3', 'lgrid3X')) if len(cells(tr)) and len(cells(ct))]
+  if not pairs:
+    return
+  bins = np.arange(-50.0, 50.0 + 1e-9, 2.0)      # the limit of a spacing change is +- 50 %
+  fig, axes = plt.subplots(1, len(pairs), figsize=(5.1 * len(pairs), 3.3), squeeze=False, gridspec_kw=dict(wspace=0.2))
+  for ax, (tr, ct) in zip(axes[0], pairs):
+    top = 0.0
+    for code in (tr, ct):
+      x = cells(code)
+      h = 100.0 * np.histogram(x, bins=bins)[0] / len(x)
+      top = max(top, h.max())
+      if code == tr:
+        ax.stairs(h, bins, fill=True, color=TG[code][0], alpha=0.5, lw=0)
+        ax.stairs(h, bins, color=TG[code][0], lw=1.3)
+      else:
+        ax.stairs(h, bins, color=INK2, lw=1.5, ls=(0, (4, 2)))
+    avg = lambda code: f'{cells(code).mean() + 0.0:+.1f} %'.replace('+0.0', '0.0').replace('-0.0', '0.0').replace('-', '−')
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(facecolor=TG[tr][0], alpha=0.5, edgecolor=TG[tr][0], label=f'trained: average {avg(tr)}'),
+                       plt.Line2D([], [], color=INK2, lw=1.5, ls=(0, (4, 2)), label=f'random direction: average {avg(ct)}')],
+              fontsize=9.5, loc='upper right', handlelength=1.6, borderaxespad=0.2, frameon=True, facecolor='white',
+              edgecolor='none', framealpha=1.0)
+    ax.axvline(0, color=INK2, lw=0.6, zorder=0)
+    ax.set_xlim(-32, 52)
+    ax.set_ylim(0, top * 1.36)      # room for the legend above the tallest bar
+    ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(nbins=5, integer=True))
+    ax.set_xlabel('change of spacing (% of the module spacing)')
+    ax.set_ylabel('share of cells (%)')
+    ax.grid(axis='y', color=GRID, lw=0.6)
+    ax.set_axisbelow(True)
+    ax.set_title('small steps' if tr == 'lgrid' else 'large steps', fontsize=11, color=INK, loc='left')
+  save(fig, 'spacing_change', PAGE)
+
+
+def fig_page_scores(S):
+  """Left: score over training. Right: the score of every agent at the end; a line joins the two agents of a step
+  size that started from the same cells (random direction and trained)."""
+  T = S.get('lattice') or {}
+  marks = sorted(T.get('scores', {}).get('open', {}), key=int)
+  traj = lattice_traj()
+  if not marks or not traj:
+    return
+  mark = marks[-1]
+  sc = T['scores']['open'][mark]
+  codes = [c for c in TG_ORDER if c in traj]
+  xmax = max(t[-1][0] for v in traj.values() for t in v.values())
+  fig, axes = plt.subplots(1, 2, figsize=(10.2, 4.0), gridspec_kw=dict(wspace=0.2, width_ratios=[1.0, 1.0]))
+  score_curves(axes[0], codes, xmax, frame_ticks(xmax), ylim=100)
+  axes[0].set_title('score during training', fontsize=11, color=INK, loc='left')
+  ax = axes[1]
+  cols = {c: colr for c, colr, _ in TG_FIXED}
+  cols.update({c: TG[c][0] for c in TG})
+  pos = dict(gc100=0.0, lgridX=1.5, lgrid=2.7, lgrid3X=4.3, lgrid3=5.5, gcvar=7.1, gcvar3=8.3)
+  names = dict(gc100='regular\ngrid', lgridX='random', lgrid='trained', lgrid3X='random', lgrid3='trained',
+               gcvar='fixed\nspread', gcvar3='fixed\nspread\n× 3')
+  seeds_of = lambda c: (sc['codes'][c] if c in sc['codes'] else sc['fixed'][c])['seeds']
+  for tr, ct in (('lgrid', 'lgridX'), ('lgrid3', 'lgrid3X')):
+    if tr in sc['codes'] and ct in sc['codes']:
+      for k in sorted(set(seeds_of(tr)) & set(seeds_of(ct))):
+        ax.plot([pos[ct], pos[tr]], [seeds_of(ct)[k], seeds_of(tr)[k]], color=GREY, lw=0.7, alpha=0.7, zorder=1)
+  for c, x0 in pos.items():
+    if c not in sc['codes'] and c not in sc.get('fixed', {}):
+      continue
+    v = list(seeds_of(c).values())
+    control = c.endswith('X')
+    ax.scatter(np.full(len(v), x0), v, s=26, facecolors='white' if control else cols[c], edgecolors=cols[c], linewidths=1.3,
+               zorder=3)
+    ax.plot([x0 - 0.4, x0 + 0.4], [np.mean(v)] * 2, color=cols[c], lw=2.6, solid_capstyle='butt', zorder=2)
+  ax.set_xticks(list(pos.values()))
+  ax.set_xticklabels([names[c] for c in pos], fontsize=9.5, linespacing=0.95)
+  for (a, b), label in (((pos['lgridX'], pos['lgrid']), 'small steps'), ((pos['lgrid3X'], pos['lgrid3']), 'large steps')):
+    ax.annotate('', xy=(a - 0.45, -0.105), xytext=(b + 0.45, -0.105), xycoords=('data', 'axes fraction'),
+                textcoords=('data', 'axes fraction'), arrowprops=dict(arrowstyle='-', color=INK2, lw=0.8), annotation_clip=False)
+    ax.text((a + b) / 2, -0.12, label, transform=ax.get_xaxis_transform(), ha='center', va='top', fontsize=9.5, color=INK)
+  ax.set_xlim(-0.75, 9.05)
+  ax.set_ylim(0, 100)
+  ax.set_ylabel(f'score after {mark} million frames')
+  ax.grid(axis='y', color=GRID, lw=0.6)
+  ax.set_axisbelow(True)
+  ax.set_title('every agent at the end', fontsize=11, color=INK, loc='left')
+  save(fig, 'scores', PAGE)
+
+
 # ------------------------------------------------------- 8. LSTM agents
 def fig_lstm(S):
   rows = read_csv('curves.csv')
@@ -711,14 +927,17 @@ def fig_lstm(S):
 
 def main():
   ap = argparse.ArgumentParser()
-  ap.add_argument('--only', default='codes,recorded,rooms,inputs,open,door,lattice,curves,learned,trained,lstm')
+  ap.add_argument('--only', default='codes,recorded,rooms,inputs,open,door,lattice,curves,learned,trained,page,lstm')
   ap.add_argument('--open_mark', type=int, default=None)
   ap.add_argument('--screen_mark', type=int, default=None)
-  ap.add_argument('--dir', default=None, help='read summary.json and data/ from here and write figures/ here')
+  ap.add_argument('--dir', default=None, help='read summary.json and data/ from here and write figures/ here '
+                  '(for a copy of the data, the figures of the trainable-grid page go to <dir>/trainable_grid/figures)')
   args = ap.parse_args()
   if args.dir:
-    global OUT
+    global OUT, PAGE
     OUT = os.path.abspath(args.dir)
+    if OUT != os.path.abspath(os.path.join(ROOT, 'results', 'code_variations')):
+      PAGE = os.path.join(OUT, 'trainable_grid')      # a copy of the data gets its own copy of that page's figures
   only = set(args.only.split(','))
   if 'codes' in only:
     fig_codes()
@@ -754,6 +973,11 @@ def main():
   if 'trained' in only:
     fig_trained_lattice(S)
     fig_trained_cells(S)
+  if 'page' in only:      # the page results/trainable_grid
+    fig_page_idea()
+    fig_page_spread(S)
+    fig_page_cells()
+    fig_page_scores(S)
   if 'lstm' in only:
     fig_lstm(S)
 

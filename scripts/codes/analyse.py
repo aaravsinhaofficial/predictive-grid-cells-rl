@@ -477,6 +477,37 @@ def learned_lattice(runs, marks):
   return res
 
 
+COURSE_STEP_M = 100      # block tg as it unfolded: read off every this many million frames
+
+
+def lattice_course(runs, top, env='open'):
+  """Block tg as it unfolded: every COURSE_STEP_M million frames up to the last mark, the training score (last
+  25 M frames before the point) of the four arms and of the fixed codes they are set against, and the spread
+  within a module that the arms had reached. A description of the runs: the plan reads the last mark only."""
+  marks = list(range(COURSE_STEP_M, int(top) + 1, COURSE_STEP_M))
+  arms = [c for pair in TRAINED_GRID for c in pair[:2]]
+  sc, sp = {}, {}
+  for r in runs.values():
+    if r['env'] != env or r['arm'] != 'ffb' or not (r['code'] in LAT_REF and not r['learn'] or r['code'] in arms and r['learn'] == 3):
+      continue
+    rows = np.asarray(read_metrics(r['dir'], LAT_KEYS[:2]), float) if r['learn'] == 3 else np.zeros((0, 3))
+    for mark in marks:
+      if r['frames_done'] < mark * M - 1.5 * M:
+        continue
+      v, n = window(r['fr'], r['ret'], (mark - 25) * M, mark * M)
+      if n:
+        sc.setdefault(r['code'], {}).setdefault(str(mark), {})[r['seed']] = v
+      if len(rows) and rows[-1, 0] >= mark * M - 1.5 * M:
+        row = rows[rows[:, 0] <= mark * M + 0.5 * M][-1]      # the values at the mark, as in learned_lattice()
+        for k, x in zip(LAT_KEYS[:2], row[1:3]):
+          sp.setdefault(r['code'], {}).setdefault(str(mark), {}).setdefault(k, {})[r['seed']] = float(x)
+  if not any(c in sc for c in arms):
+    return {}
+  return dict(marks=marks,
+              scores={c: {m: group_mean(v) for m, v in by.items()} for c, by in sc.items()},
+              spread={c: {m: {k: group_mean(v) for k, v in ks.items()} for m, ks in by.items()} for c, by in sp.items()})
+
+
 def old_reference(mark):
   """Training score of the earlier gc100 / u20 code-only runs (same seeds, same
   code path) at a mark: the check that a rerun reproduces a run."""
@@ -599,6 +630,9 @@ def main():
 
   S['learned'] = learned(runs)
   S['lattice'] = learned_lattice(runs, marks)
+  course = lattice_course(runs, top)
+  if course:
+    S['lattice']['course'] = {'open': course}
 
   # ----- learned-look-ahead agents: score against the fixed codes
   for env in ('open', 'door'):
@@ -677,6 +711,18 @@ def main():
     for name, v in sorted(S['lattice']['runs'].items()):
       for row in v['traj']:
         w.writerow([name, v['code'], v['env'], v['seed'], round(row[0] / M, 1), round(row[1], 4), round(row[2], 4)])
+  if S['lattice'].get('course'):
+    with open(os.path.join(args.out, 'data', 'trained_course.csv'), 'w', newline='') as f:
+      w = csv.writer(f)
+      w.writerow(['code', 'room', 'frames_M', 'agents', 'training_score', 'training_score_sem', 'spacing_sd_percent',
+                  'orientation_sd_deg'])
+      for env, cr in sorted(S['lattice']['course'].items()):
+        for code in sorted(cr['scores']):
+          for mark in cr['marks']:
+            g, sp = cr['scores'][code].get(str(mark)), cr['spread'].get(code, {}).get(str(mark))
+            if g and g['n']:
+              w.writerow([code, env, mark, g['n'], round(g['mean'], 3), None if g['sem'] is None else round(g['sem'], 3)]
+                         + ([round(sp[k]['mean'], 4) for k in LAT_KEYS[:2]] if sp else [None, None]))
 
   write_results_md(S, os.path.join(args.out, 'RESULTS.md'))
   print(f'{len(runs)} runs; wrote', os.path.join(args.out, 'summary.json'))
@@ -869,6 +915,29 @@ def write_results_md(S, path):
       L += [f'Final 200-episode test of these agents ({env} room): '
             + '; '.join(f'{c} {f1(g["intact"]["mean"])} ± {f1(g["intact"]["sem"])}'
                         + (f', goal code off {f1(g["no_goal"]["mean"])}' if 'no_goal' in g else '') for c, g in sorted(ft.items())) + '.', '']
+  for env, cr in sorted(T.get('course', {}).items()):
+    head = '| code | agents | ' + ' | '.join(f'{m} M' for m in cr['marks']) + ' |'
+    rule = '|---|---|' + '---|' * len(cr['marks'])
+    order = [c for c in LAT_REF[:1] + tuple(c for p in TRAINED_GRID for c in (p[1], p[0])) + LAT_REF[1:] if c in cr['scores']]
+    L += [f'## Trainable spacing and orientation, {env} room: the runs every {COURSE_STEP_M} M frames', '',
+          'How the runs unfolded. The plan reads the scores at the last mark only ([PLAN.md](PLAN.md)). The earlier '
+          'columns are the learning curves as numbers, not a readout of the plan.', '',
+          'Training score (mean over the last 25 M frames before the point) ± SEM over the agents:', '', head, rule]
+    for c in order:
+      by = cr['scores'][c]
+      ns = sorted({g['n'] for g in by.values()})
+      L.append(f'| {lab(c)} | {ns[0] if len(ns) == 1 else f"{ns[0]} to {ns[-1]}"} | '
+               + ' | '.join(f'{f1(by[str(m)]["mean"])} ± {f1(by[str(m)]["sem"])}' if str(m) in by else '–' for m in cr['marks']) + ' |')
+    L += ['', 'Spread within a module at the same points (SD of spacing in % of the module spacing / SD of orientation '
+          'in degrees, mean over the agents):', '', '| code | ' + ' | '.join(f'{m} M' for m in cr['marks']) + ' |',
+          '|---|' + '---|' * len(cr['marks'])]
+    for c in order:
+      by = cr['spread'].get(c)
+      if by:
+        L.append(f'| {lab(c)} | ' + ' | '.join(
+            f'{f1(by[str(m)]["lat_s_sd"]["mean"], 2)} / {f1(by[str(m)]["lat_o_sd"]["mean"], 2)}' if str(m) in by else '–'
+            for m in cr['marks']) + ' |')
+    L.append('')
   open(path, 'w').write('\n'.join(L) + '\n')
 
 

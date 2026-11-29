@@ -3,6 +3,8 @@
 README.template.md (the short page) and DETAILS.template.md (methods, all
 statistics, caveats) hold the text; every number is a placeholder {{...}}
 evaluated against the summary, so the pages cannot drift from the data.
+The trainable spacing and orientation (block tg) also has a page of its own,
+results/trainable_grid/README.template.md, filled from the same summary.
 
 Helpers (room = 'open' | 'door' | 'lstm'; mark = frames in millions):
   sc(room, mark, code)          mean training score            '31.2'
@@ -46,7 +48,12 @@ def fmt_p(pv):
 def main():
   ap = argparse.ArgumentParser()
   ap.add_argument('--dir', default=os.path.join(ROOT, 'results', 'code_variations'))
+  ap.add_argument('--page', default=None, help='folder of the page on the trainable spacing and orientation '
+                  '(default: results/trainable_grid when --dir is the default, else no such page is written)')
   args = ap.parse_args()
+  main_dir = os.path.join(ROOT, 'results', 'code_variations')
+  page_dir = args.page or (os.path.join(ROOT, 'results', 'trainable_grid')
+                           if os.path.abspath(args.dir) == os.path.abspath(main_dir) else None)
   S = json.load(open(os.path.join(args.dir, 'summary.json')))
 
   def opt(name):
@@ -230,6 +237,73 @@ def main():
     return f'{n(g["mean"] - h, 2)} to {n(g["mean"] + h, 2)}'
   helpers.update(T=T, tg=tg, tgc=tgc, tgs=tgs, tg_done=tg_done, tg_running=tg_running, tg_rise=tg_rise,
                  tg_beyond=tg_beyond, tg_steps3=tg_steps3, tg_ci=tg_ci, LC=opt('learned_lattice_cells.json'))
+
+  # ---------------------------------------------------------------- the page results/trainable_grid
+  CR = (T.get('course') or {}).get('open', {})      # block tg every 100 M frames (description, not a readout)
+  CR_ROWS = (('gc100', 'regular grid'), ('lgridX', 'small steps, random direction'), ('lgrid', 'small steps, trained'),
+             ('lgrid3X', 'large steps, random direction'), ('lgrid3', 'large steps, trained'),
+             ('gcvar', 'fixed spread of a recorded module'), ('gcvar3', 'fixed spread, three times that'))
+
+  def crs(code, mark):
+    """Mean training score of a code at a point of the run (last 25 M frames before it)."""
+    return CR['scores'][code][str(mark)]['mean']
+
+  def crlead(first, mark, second=None):
+    """A code minus another at a point of the run, paired within seed (second: its control if not given)."""
+    a, b = CR['scores'][first][str(mark)]['seeds'], CR['scores'][second or TG_CONTROL[first]][str(mark)]['seeds']
+    ks = sorted(set(a) & set(b))
+    if len(ks) < 8:
+      raise ValueError(f'{first} at {mark} M: only {len(ks)} pairs')
+    return sum(a[k_] - b[k_] for k_ in ks) / len(ks)
+
+  def crrange(mark, codes=('gc100', 'lgridX', 'lgrid', 'lgrid3X', 'lgrid3')):
+    """How far apart the mean scores of these codes are at a point of the run."""
+    v = [crs(c_, mark) for c_ in codes]
+    return max(v) - min(v)
+
+  def t_course():
+    """The page's table: the mean score of the seven codes at every point, and the two leads."""
+    ms = CR['marks']
+    if any(CR['scores'][code][str(m)]['n'] != 8 for code, _ in CR_ROWS for m in ms):
+      raise ValueError('a code of the time course does not have 8 agents at every point')
+    rows = ['| | ' + ' | '.join(f'{m} M' for m in ms) + ' |', '|---|' + '---|' * len(ms)]
+    for code, name in CR_ROWS:
+      if code in CR['scores']:
+        bold = '**' if code in ('lgrid', 'lgrid3') else ''
+        rows.append(f'| {bold}{name}{bold} | ' + ' | '.join(f'{bold}{n(crs(code, m))}{bold}' for m in ms) + ' |')
+    for tr_, name in (('lgrid', 'small steps: trained minus random'), ('lgrid3', 'large steps: trained minus random')):
+      rows.append(f'| *{name}* | ' + ' | '.join(f'*{sg(crlead(tr_, m))}*' for m in ms) + ' |')
+    return '\n'.join(rows)
+
+  def tgt(code, probe='intact'):
+    """Mean score of an arm of block tg in the final test of 200 episodes (probe 'no_goal': goal code off)."""
+    return T['final_test']['open'][code][probe]['mean']
+
+  def tg_above(code, mark=None):
+    """How many agents of an arm lie above the line that joins the averages of the three fixed codes in the plot
+    of score against the spread reached (spacing and orientation together, cm at 1 m from the room centre)."""
+    sc_, sp_ = tg_blk('scores', mark), tg_blk('spread', mark)['codes'][code]['both']['seeds']
+    pts = [(T['fixed_spread'][r_]['both'], sc_['fixed'][r_]['mean']) for r_ in ('gc100', 'gcvar', 'gcvar3')]
+
+    def line(x):
+      (x0, y0), (x1, y1) = (pts[0], pts[1]) if x <= pts[1][0] else (pts[1], pts[2])
+      return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    seeds = sc_['codes'][code]['seeds']
+    if sorted(seeds) != sorted(sp_) or len(seeds) != 8:
+      raise ValueError(f'{code}: scores and spread of different agents')
+    return sum(1 for k_ in seeds if seeds[k_] > line(sp_[k_]))
+
+  def tg_all_grew(code, mark=None):
+    """True when the spacing change averaged over all cells (the mean of the four module means; the modules have
+    the same number of cells) is positive in every agent of an arm."""
+    g = tg_blk('spread', mark)['codes'][code]
+    seeds = sorted(g['lat_s_mean_m0']['seeds'])
+    return len(seeds) == 8 and all(sum(g['lat_s_mean_m' + str(m)]['seeds'][k_] for m in range(4)) > 0 for k_ in seeds)
+
+  IDEA = {}
+  if page_dir and os.path.exists(os.path.join(page_dir, 'figures', 'what_training_changes.json')):
+    IDEA = json.load(open(os.path.join(page_dir, 'figures', 'what_training_changes.json')))
+  helpers.update(CR=CR, crs=crs, crlead=crlead, crrange=crrange, t_course=t_course, tgt=tgt, tg_above=tg_above, tg_all_grew=tg_all_grew, IDEA=IDEA)
 
   # ---------------------------------------------------------------- tables for the details page
   LAB = S.get('labels', {})
@@ -543,8 +617,9 @@ def main():
                              f'so this is the cost so far.')
   helpers.setdefault('DETAILS_RESULTS', '')
 
-  for tpl in ('README', 'DETAILS'):
-    src = os.path.join(args.dir, f'{tpl}.template.md')
+  pages = [(args.dir, 'README'), (args.dir, 'DETAILS')] + ([(page_dir, 'README')] if page_dir else [])
+  for folder, tpl in pages:
+    src = os.path.join(folder, f'{tpl}.template.md')
     if not os.path.exists(src):
       continue
     text = open(src).read()
@@ -568,8 +643,9 @@ def main():
         bad.append(f'{m.group(1)!r}: {type(e).__name__}: {e}')
         return '??'
     out = re.sub(r'\{\{(.+?)\}\}', sub, text)
-    open(os.path.join(args.dir, f'{tpl}.md'), 'w').write(out)
-    print(f'{tpl}.md: {len(re.findall(r"{{", text))} numbers filled, {len(bad)} failed')
+    open(os.path.join(folder, f'{tpl}.md'), 'w').write(out)
+    name = f'{tpl}.md' if folder == args.dir else os.path.join(os.path.basename(folder), f'{tpl}.md')
+    print(f'{name}: {len(re.findall(r"{{", text))} numbers filled, {len(bad)} failed')
     for b in bad:
       print('   ', b)
 

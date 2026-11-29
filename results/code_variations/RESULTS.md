@@ -600,3 +600,28 @@ Training scores:
 
 Final 200-episode test of these agents (open room): lgrid 55.3 ± 7.9, goal code off 32.4; lgrid3 66.5 ± 5.8, goal code off 34.5; lgrid3X 40.0 ± 6.6, goal code off 32.0; lgridX 30.8 ± 4.2, goal code off 28.8.
 
+## Trainable spacing and orientation, open room: the runs every 100 M frames
+
+How the runs unfolded. The plan reads the scores at the last mark only ([PLAN.md](PLAN.md)). The earlier columns are the learning curves as numbers, not a readout of the plan.
+
+Training score (mean over the last 25 M frames before the point) ± SEM over the agents:
+
+| code | agents | 100 M | 200 M | 300 M | 400 M | 500 M | 600 M |
+|---|---|---|---|---|---|---|---|
+| grid only (`gc100`) | 8 | 21.7 ± 0.3 | 24.1 ± 0.3 | 26.1 ± 1.3 | 28.9 ± 3.0 | 31.8 ± 4.3 | 34.9 ± 5.2 |
+| small steps in random directions (`lgridX`) | 8 | 21.8 ± 0.2 | 23.8 ± 0.1 | 25.0 ± 0.6 | 27.2 ± 1.4 | 29.9 ± 2.5 | 32.6 ± 3.9 |
+| trained spacing and orientation, small steps (`lgrid`) | 8 | 22.1 ± 0.3 | 24.2 ± 0.2 | 25.8 ± 0.5 | 30.1 ± 1.4 | 39.7 ± 4.0 | 52.7 ± 7.2 |
+| large steps in random directions (`lgrid3X`) | 8 | 22.4 ± 0.2 | 24.1 ± 0.4 | 26.3 ± 1.3 | 31.5 ± 3.1 | 37.7 ± 4.6 | 43.4 ± 6.3 |
+| trained spacing and orientation, large steps (`lgrid3`) | 8 | 22.5 ± 0.4 | 25.5 ± 0.3 | 32.2 ± 2.2 | 44.3 ± 3.9 | 57.8 ± 4.6 | 71.4 ± 3.7 |
+| spacing and orientation spread (`gcvar`) | 8 | 22.2 ± 0.2 | 25.0 ± 0.4 | 29.4 ± 1.6 | 35.6 ± 3.5 | 44.4 ± 5.3 | 53.6 ± 6.1 |
+| spread × 3 (`gcvar3`) | 8 | 23.1 ± 0.3 | 29.6 ± 1.5 | 41.7 ± 3.7 | 58.1 ± 5.2 | 70.6 ± 4.9 | 78.5 ± 3.8 |
+
+Spread within a module at the same points (SD of spacing in % of the module spacing / SD of orientation in degrees, mean over the agents):
+
+| code | 100 M | 200 M | 300 M | 400 M | 500 M | 600 M |
+|---|---|---|---|---|---|---|
+| small steps in random directions (`lgridX`) | 0.89 / 0.51 | 1.25 / 0.71 | 1.51 / 0.87 | 1.75 / 1.01 | 1.95 / 1.14 | 2.15 / 1.23 |
+| trained spacing and orientation, small steps (`lgrid`) | 1.86 / 0.85 | 2.64 / 1.22 | 3.34 / 1.56 | 4.01 / 1.86 | 4.73 / 2.20 | 5.35 / 2.55 |
+| large steps in random directions (`lgrid3X`) | 2.64 / 1.53 | 3.73 / 2.14 | 4.56 / 2.62 | 5.23 / 3.00 | 5.85 / 3.30 | 6.41 / 3.61 |
+| trained spacing and orientation, large steps (`lgrid3`) | 4.27 / 2.31 | 5.99 / 3.34 | 7.43 / 4.18 | 8.64 / 4.93 | 9.73 / 5.48 | 10.49 / 5.88 |
+

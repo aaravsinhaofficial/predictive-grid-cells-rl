@@ -430,3 +430,19 @@ def test_analysis_keeps_the_final_tests_of_both_budgets_of_a_continued_run(tmp_p
   (tmp_path / 'ox' / 'gcvar_open_ffb_s1' / 'eval' / 'intact.json').unlink()
   r = analyse.load(['os', 'ox'], str(tmp_path))['gcvar_open_ffb_s1']
   assert list(r['evals_at']) == [300]
+
+
+def test_page_figure_draws_the_fields_where_the_code_puts_them():
+  # Figure 1 of results/trainable_grid/README.md draws the firing fields of single cells with lattice_points().
+  # They must be the maxima of the cell's map, before and after a spacing and an orientation change.
+  from scripts.codes.figures import lattice_points
+  g = GridPopulation(seed=1, pgc_frac=0.0)
+  n = 6                                                     # a cell of the 81 cm module
+  lam, th = float(g.spacings[g.module[n]]), float(g.orientation[g.module[n]])
+  for s, o in ((0.0, 0.0), (0.16, math.radians(-6.8)), (-0.2, math.radians(11.0))):
+    lat = torch.zeros(g.n_cells, 2)
+    lat[n] = torch.tensor([s, o])
+    pts = lattice_points(lam, th, origin=g._np['phi'][n], scale=1.0 + s, turn=o)
+    assert len(pts) >= 6
+    r = g.activity(torch.tensor(pts, dtype=torch.float32), lattice=lat)[:, n]
+    assert float(r.min()) > 0.999
