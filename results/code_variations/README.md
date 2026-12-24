@@ -1,6 +1,6 @@
 # Which changes to the grid code matter?
 
-**The big question.** At the meeting on 22 November we listed seven follow-ups. Six of them change something about the spatial code the agent receives. One is a check of what the network is fed. Does any change make the code better to navigate with?
+**The big question.** Does any change to the grid code make the code better to navigate with?
 
 **Short answer.** Spread helps most. When every cell has its own spacing and orientation (follow-up 4), the agent scores 35 points with no spread, 54 with the spread of a recorded module and 78 with three times as much, after 600 million frames. At the planned check after 300 million the recorded spread added 3.3 points, about as much as predictive cells. No curve has levelled off, so spread may only get the agent there sooner. In the door room three times the spread adds 9.0 points, far less than in the open room. In the LSTM agents the gain is not clear (+4.8 ± 2.7). In the open room we also let training set each cell's spacing and orientation, starting from no spread. The cells drift apart further than by chance, and the average spacing of the modules grows. The agent then scores 53 points with small training steps and 71 with large ones, against 33 and 43 for controls whose cells drift at random. These runs cannot tell which part of the change gives the higher score.
 
