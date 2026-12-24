@@ -33,6 +33,8 @@ one thing changed. Names:
     m1       grid only, ONE module (512 cells, spacing 81 cm)
     m1var    m1 with the gcvar spread (the case where Redman et al. predict
              that variability helps)
+    m1p      m1 with 33 % predictive grid cells that look 20 cm ahead
+    m1varp   m1var with the same predictive cells
   none       no spatial code (floor)
   trainable look-aheads (one forward distance per module for the predictive
   cells, trained with the policy)
@@ -62,6 +64,9 @@ Follow-on blocks, added after the planned 300 M readout of block os (not in the 
 Added on 28 November after the first write-up (plan: PLAN.md, "Trainable spacing and orientation"):
   tg    trainable spacing and orientation at two step sizes, open room, 600 M frames, 8 seeds each
         (+ 8 noise controls each)
+Added on 24 December (plan: PLAN.md, "Predictive cells in the one-module code"):
+  mp    m1p and m1varp (the one-module codes m1 and m1var with 33 % predictive cells, 20 cm ahead),
+        open room, 600 M frames, 8 seeds
 Agent arm 'ffb' (all blocks but lstm): feed-forward policy whose image shows the
 heading only, so the code is its only source of position.
 
@@ -97,6 +102,8 @@ CODES = {
     'mecreal': ('pgc33', MEC + VAR + SHEAR + JIT),
     'm1': ('gc100', ONE),
     'm1var': ('gc100', ONE + VAR),
+    'm1p': ('pgc33', ONE),
+    'm1varp': ('pgc33', ONE + VAR),
     'none': ('none', []),
     'lzero': ('pgc33', ['--pgc_shift', '0.0', '--learn_shift', '2', '--shift_lr', '1e-4']),
     'lu20': ('pgc33', ['--learn_shift', '2', '--shift_lr', '1e-4']),
@@ -123,6 +130,7 @@ LABEL = {
     'gcvar': 'spacing and orientation spread', 'gcvar3': 'spread × 3', 'gcshear': 'sheared lattice',
     'gcjit': 'moved fields', 'mecreal': 'Ouchi & Fujisawa + all three',
     'm1': 'one module', 'm1var': 'one module + spread', 'none': 'no code',
+    'm1p': 'one module + predictive cells', 'm1varp': 'one module + spread + predictive cells',
     'lgrid': 'trained spacing and orientation, small steps', 'lgridX': 'small steps in random directions',
     'lgrid3': 'trained spacing and orientation, large steps', 'lgrid3X': 'large steps in random directions',
 }
@@ -166,6 +174,9 @@ def block(name):
   # ---- added on 28 November after the first write-up (PLAN.md, "Trainable spacing and orientation")
   elif name == 'tg':
     runs = [run(c, 'open', s, 600 * M) for s in S8 for pair in TRAINED_GRID for c in pair[:2]]
+  # ---- added on 24 December (PLAN.md, "Predictive cells in the one-module code")
+  elif name == 'mp':
+    runs = [run(c, 'open', s, 600 * M) for s in S8 for c in ('m1p', 'm1varp')]
   else:
     raise ValueError(name)
   return runs
@@ -173,7 +184,7 @@ def block(name):
 
 def main():
   ap = argparse.ArgumentParser()
-  ap.add_argument('block', choices=['oc', 'os', 'dr', 'tr', 'lstm', 'trl', 'ox', 'dx', 'lx', 'tg'])
+  ap.add_argument('block', choices=['oc', 'os', 'dr', 'tr', 'lstm', 'trl', 'ox', 'dx', 'lx', 'tg', 'mp'])
   ap.add_argument('--out', required=True)
   args = ap.parse_args()
   runs = block(args.block)

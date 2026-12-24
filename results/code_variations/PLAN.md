@@ -97,3 +97,33 @@ Not run, to keep this small: a start from a spread code, the door room, the LSTM
 - The share of cells at the ± 50 % limit is reported beside every spread. If more than about 2 % of an arm's cells sit there, its spread is a lower bound, and "three times the steps, three times the spread" is not read for that arm.
 
 The interval of a score difference may be wider than stated above, up to about ± 8 points, because agents take off at different times.
+
+## Added on 24 December: predictive cells in the one-module code
+
+Written before any of the runs below was started.
+
+**Question.** Spread within a module and predictive cells each raise the score. Do the two gains add up, or does one make the other unnecessary?
+
+**Runs.** Block `mp`. Two new codes, each with 8 agents (seeds 1 to 8), open room, code-only agent, 600 M frames, same training settings as all other blocks.
+
+- `m1p`: the one-module code `m1` (512 cells, spacing 81 cm) with 33 % predictive cells that look 20 cm ahead.
+- `m1varp`: the one-module code with recorded spread `m1var` (6 % and 1 degree) with the same predictive cells.
+
+The predictive cells are chosen and shifted as in the code used so far (`u20`). 20 cm is 25 % of the 81 cm spacing. The two codes without predictive cells are the existing runs of `m1` and `m1var` (21.1 and 81.0 points). Those were trained to 300 M frames and then continued to 600 M from their saved states. The new runs train to 600 M without a break.
+
+**Reported.** Training score over the last 25 M frames at 600 M, paired within seed, as estimates with 95 % confidence intervals. No test is planned.
+
+1. `m1p` − `m1`: the gain from predictive cells without spread.
+2. `m1varp` − `m1var`: the gain from predictive cells with spread.
+3. The difference of the two gains.
+
+The final tests (intact, code off, goal code off) are reported as in the other blocks. Earlier points of the curves are description only.
+
+**Reading rules, fixed now.**
+
+- With 8 agents the 95 % interval of one gain is about ± 4 to 5 points, and of the difference of the two gains about ± 6 to 7.
+- If gain 1 is clear and gain 2 is clearly smaller, the two overlap: with spread the predictive cells add less.
+- If the two gains are about the same and both clear, they add up.
+- If gain 1 is not clear, these runs cannot answer the question, because there is then no gain that spread could replace. For scale: in the four-module code the predictive cells gave + 8.4 ± 1.9 points.
+- A smaller gain 2 could also come from a limit of the task or the agent near 80 points. The highest score of any code so far is 81.0, so a ceiling cannot be ruled out. A lower score with predictive cells is reported as such.
+- This is one module, one spacing, one look-ahead and one room. Nothing is claimed for the four-module code.
